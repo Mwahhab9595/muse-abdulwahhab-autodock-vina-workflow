@@ -264,30 +264,89 @@ def diagram_svg(mol, prot_lines, title=""):
     rest = [r for r in pocket if (r["chain"], r["resname"] + r["res"]) not in have]
     # ---- where each residue really sits around the ligand: project its contact atom into the plane
     #      we look through, centred on the ligand centroid, then line that plane up with the ligand as
-    #      it is drawn. Every angle below comes from the 3D pose, never from list order or an index.
+    #      it is drawn. Angle AND distance both come from the 3D pose, so the layout is as irregular as
+    #      the pocket really is: a residue 4 A away sits close in, one 9 A away sits further out. The
+    #      old fixed ring radius made every residue land on a circle.
     pos3 = mol.GetConformer().GetPositions()
     gc, ge1, ge2 = _lig_frame(pos3, [[px[i].x, px[i].y] for i in range(len(pos3))])
     Rdraw = _draw_rot([_proj_xy(pos3[i], gc, ge1, ge2) for i in range(len(pos3))],
                       [[px[i].x, px[i].y] for i in range(len(pos3))])
-    def ring_angle(p3):
+    def ring_angle_dist(p3):
         xy = Rdraw @ _proj_xy(p3, gc, ge1, ge2)
-        return math.atan2(float(xy[1]), float(xy[0]))
-    # ---- inner ring: residues with a detected interaction, at their true projected angle
-    items = []
+        return math.atan2(float(xy[1]), float(xy[0])), float(math.hypot(float(xy[0]), float(xy[1])))
+    # one layout for every label: interacting residues big and solid, the rest small and dashed
+    spots = []
     for (ch, rs), its in byres.items():
         best = min(its, key=lambda i: i["dist"])
         # the residue sits at the average direction of the atoms it actually touches, not at one of them
         pts = np.array([i["ppos"] for i in its], float)
-        items.append([ring_angle(pts.mean(0)), ch, rs, its, best])
-    items.sort(key=lambda t: t[0])
-    angs = _relax([t[0] for t in items],
-                  _minsep([_res_label(t[4]["resname"], t[2][len(t[4]["resname"]):], t[1]) for t in items],
-                          R1[0], circle=31.0))
+        a, d = ring_angle_dist(pts.mean(0))
+        spots.append({"kind": "inter", "a": a, "d": d, "ch": ch, "rs": rs, "its": its, "best": best,
+                      "rn": best["resname"], "num": rs[len(best["resname"]):], "lr": 31.0})
+    for r in rest:
+        a, d = ring_angle_dist(r["pos"])
+        spots.append({"kind": "rest", "a": a, "d": d, "ch": r["chain"], "rs": r["res"],
+                      "rn": r["resname"], "num": r["res"], "lr": 18.0})
+    spots.sort(key=lambda s: s["a"])
+    # far end of the scale: cut at the 92nd percentile so one far-away residue cannot squash the rest
+    ds = [s["d"] for s in spots] or [0.0]
+    dmax = float(np.percentile(ds, 92)) if len(ds) > 3 else max(ds)
+    dmax = max(dmax, 1e-6)
+    def _rlimits(a, lr):
+        c, s = math.cos(a), math.sin(a)
+        rmax = 1.0 / (math.hypot(c / R2[0], s / R2[1]) or 1.0) - lr - 6   # keep the label on the canvas
+        rmin = math.hypot(hx * c, hy * s) + lr + 8                        # keep it off the ligand drawing
+        return rmin, max(rmax, rmin + 1.0)
+    for s in spots:
+        lo, hi = _rlimits(s["a"], s["lr"])
+        s["lo"], s["hi"] = lo, hi
+        s["r"] = lo + (min(s["d"], dmax) / dmax) * (hi - lo)               # true distance, scaled to fit
+        s["x"] = W / 2 + s["r"] * math.cos(s["a"]); s["y"] = H / 2 + s["r"] * math.sin(s["a"])
+    # ---- labels must not touch: nudge the angles apart first, then push any pair that still overlaps
+    minsep = _minsep([_res_label(s["rn"], s["num"], s["ch"]) for s in spots],
+                     R2[0], circle=31.0)
+    for s, a in zip(spots, _relax([s["a"] for s in spots], minsep)):
+        if abs(a - s["a"]) > 1e-9:
+            s["a"] = a
+            s["x"] = W / 2 + s["r"] * math.cos(a); s["y"] = H / 2 + s["r"] * math.sin(a)
+    atoms_px = np.array([[px[i].x, px[i].y] for i in range(len(px))], float)
+    def place(s, rad, ang):
+        s["r"] = min(max(rad, s["lo"]), s["hi"]); s["a"] = ang
+        s["x"] = W / 2 + s["r"] * math.cos(ang); s["y"] = H / 2 + s["r"] * math.sin(ang)
+    def clear_ligand(s):
+        # the drawn ligand is not a circle, so measure the real gap to its atoms and push the label out
+        # until it clears them: this is what keeps a label off the molecule itself
+        for _ in range(60):
+            gap = float(np.min(np.hypot(atoms_px[:, 0] - s["x"], atoms_px[:, 1] - s["y"])))
+            if gap >= s["lr"] + 18: return
+            if s["r"] >= s["hi"] - 0.5: return
+            place(s, s["r"] + max(4.0, s["lr"] + 18 - gap), s["a"])
+    for _ in range(200):
+        moved = False
+        for s in spots:                       # nothing on top of the molecule
+            before = (s["x"], s["y"])
+            clear_ligand(s)
+            if (s["x"], s["y"]) != before: moved = True
+        for i in range(len(spots)):           # nothing on top of another label
+            for j in range(i + 1, len(spots)):
+                p, q = spots[i], spots[j]
+                need = (p["lr"] + q["lr"]) + 6.0
+                dx, dy = q["x"] - p["x"], q["y"] - p["y"]
+                dist = math.hypot(dx, dy) or 1e-6
+                if dist >= need: continue
+                ux, uy = dx / dist, dy / dist
+                push = (need - dist) / 2.0 + 0.5
+                for t, sgn in ((p, -1.0), (q, 1.0)):
+                    place(t, t["r"], math.atan2(t["y"] + sgn * push * uy - H / 2,
+                                              t["x"] + sgn * push * ux - W / 2))
+                moved = True
+        if not moved: break
     body = []
-    for k, (a0, ch, rs, its, best0) in enumerate(items):
-        a = angs[k]; cx = W / 2 + R1[0] * math.cos(a); cy = H / 2 + R1[1] * math.sin(a)
+    for s in spots:
+        if s["kind"] != "inter": continue
+        cx, cy = s["x"], s["y"]; ch, rs, its, best0 = s["ch"], s["rs"], s["its"], s["best"]
         kinds = sorted({i["type"] for i in its}, key=lambda t: list(COLORS).index(t))
-        rn = best0["resname"]; label = _res_label(rn, rs[len(rn):], ch)
+        rn = s["rn"]; label = _res_label(rn, s["num"], ch)
         for ki, kind in enumerate(kinds):
             ii = [i for i in its if i["type"] == kind]; best = min(ii, key=lambda i: i["dist"])
             p = px[best["lig_atom"]]
@@ -299,17 +358,13 @@ def diagram_svg(mol, prot_lines, title=""):
                 mx, my = (p.x + cx) / 2, (p.y + cy) / 2
                 body.append(f'<text x="{mx:.1f}" y="{my-3:.1f}" font-size="11" fill="{COLORS[kind]}" text-anchor="middle" font-family="Arial">{best["dist"]:.1f}</text>')
         body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="31" fill="{_rescolor(rn)}" stroke="#555" stroke-width="1.2"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+4:.1f}" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#222" font-family="Arial">{label}</text>')
-    # ---- outer ring: the rest of the pocket (no interaction detected), same geometry-driven placement
-    rest.sort(key=lambda r: ring_angle(r["pos"]))
-    ang2 = _relax([ring_angle(r["pos"]) for r in rest],
-                  _minsep([_res_label(r["resname"], r["res"], r["chain"]) for r in rest], R2[0],
-                          circle=18.0, pad=4.0, per_char=5.0))
-    for i, r in enumerate(rest):
-        a = ang2[i]
-        cx = W / 2 + R2[0] * math.cos(a); cy = H / 2 + R2[1] * math.sin(a)
-        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="18" fill="{_rescolor(r["resname"])}" fill-opacity="0.45" stroke="#8d97ab" stroke-width="0.9" stroke-dasharray="3,2"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+3.4:.1f}" font-size="9.5" text-anchor="middle" fill="#3a3f4b" font-family="Arial">{_res_label(r["resname"], r["res"], r["chain"])}</text>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+4:.1f}" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#222" font-family="Arial" stroke="#fff" stroke-width="3" paint-order="stroke">{label}</text>')
+    # ---- the rest of the pocket: same geometry-driven placement, drawn smaller and dashed
+    for s in spots:
+        if s["kind"] != "rest": continue
+        cx, cy = s["x"], s["y"]
+        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="18" fill="{_rescolor(s["rn"])}" fill-opacity="0.45" stroke="#8d97ab" stroke-width="0.9" stroke-dasharray="3,2"/>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+3.4:.1f}" font-size="9.5" text-anchor="middle" fill="#3a3f4b" font-family="Arial" stroke="#fff" stroke-width="2.6" paint-order="stroke">{_res_label(s["rn"], s["num"], s["ch"])}</text>')
     # ---- legend
     leg = [f'<text x="14" y="24" font-size="14" font-weight="bold" font-family="Arial" fill="#222">{title}</text>']
     present = [k for k in COLORS if any(i["type"] == k for i in inter)]
