@@ -122,7 +122,7 @@ def detect_interactions(mol, prot_lines):
             if ang < 30 or ang > 60: add("pi", ring[0], rk, d, c2, c1)
     return out
 
-COLORS = {"hbond": "#2e9d4f", "hydrophobic": "#e38b1d", "pi": "#8a4fd6", "ionic": "#d8453d"}
+COLORS = {"hbond": "#0f8a46", "hydrophobic": "#c9720a", "pi": "#6d3fc9", "ionic": "#cf2f2f"}
 LABELS = {"hbond": "Hydrogen bond", "hydrophobic": "Hydrophobic", "pi": "Pi stacking", "ionic": "Ionic / salt bridge"}
 def _rescolor(rn):
     if rn in HYDROPHOBIC: return "#bfe6b0"
@@ -255,6 +255,8 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     SHOW_REST = o.get("rest", "on") != "off"
     SHOW_DIST = o.get("distlabels", "on") != "off"
     MONO = o.get("rescolor") == "mono"
+    INTERCOL = o.get("rescolor") == "inter"      # colour the circles by interaction type
+    RAD = 31.0 * FS                              # the residue circle grows with the font size
     def rescol(rn): return "#cfd8ea" if MONO else _rescolor(rn)
     inter = detect_interactions(mol, prot_lines)
     pocket = pocket_residues(mol, prot_lines, 5.5)
@@ -316,12 +318,12 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
             a = math.atan2(float(uv[1]), float(uv[0]))
         _, d = ring_angle_dist(pts.mean(0))
         spots.append({"kind": "inter", "a": a, "d": d, "ch": ch, "rs": rs, "its": its, "best": best,
-                      "rn": best["resname"], "num": rs[len(best["resname"]):], "lr": 31.0,
+                      "rn": best["resname"], "num": rs[len(best["resname"]):], "lr": RAD,
                       "ax": float(px[best["lig_atom"]].x), "ay": float(px[best["lig_atom"]].y)})
     for r in rest:
         a, d = ring_angle_dist(r["pos"])
         spots.append({"kind": "rest", "a": a, "d": d, "ch": r["chain"], "rs": r["res"],
-                      "rn": r["resname"], "num": r["res"], "lr": 18.0})
+                      "rn": r["resname"], "num": r["res"], "lr": 18.0 * FS})
     spots.sort(key=lambda s: s["a"])
     # far end of the scale: cut at the 92nd percentile so one far-away residue cannot squash the rest
     ds = [s["d"] for s in spots] or [0.0]
@@ -350,7 +352,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         lo, hi = _rlimits(sp["a"], sp["lr"]); sp["lo"], sp["hi"] = lo, hi
         place(sp, lo + (min(sp["d"], dmax) / dmax) * (hi - lo), sp["a"])   # true distance, scaled to fit
     minsep = _minsep([_res_label(sp["rn"], sp["num"], sp["ch"]) for sp in spots],
-                     float(np.mean([sp["r"] for sp in spots])), circle=31.0)
+                     float(np.mean([sp["r"] for sp in spots])), circle=RAD)
     for sp, a in zip(spots, _relax([sp["a"] for sp in spots], minsep)):
         d0 = ((a - sp["a0"] + math.pi) % (2 * math.pi)) - math.pi
         place(sp, sp["r"], sp["a0"] + max(-1.0, min(1.0, d0)))     # never far off its own ray
@@ -418,12 +420,19 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         if not done: break
     body = []
     def clip_start(cx, cy, ax, ay):
-        """Start the leader line where it leaves the molecule, so it never runs across the drawing."""
-        for t in np.linspace(0.0, 1.0, 60):
+        """The leader line starts on the ligand atom itself. Only a stretch that would run over the
+        drawn ligand body (another atom's blob) is skipped, so the line touches its atom and still
+        never crosses the picture."""
+        n = 90
+        cut = 0.0
+        for k in range(1, n + 1):
+            t = k / n
             x = ax + (cx - ax) * t; y = ay + (cy - ay) * t
-            if float(np.min(np.hypot(atoms_px[:, 0] - x, atoms_px[:, 1] - y))) >= 14.0:
-                return x, y
-        return ax, ay
+            if float(np.min(np.hypot(atoms_px[:, 0] - x, atoms_px[:, 1] - y))) < 8.0:
+                cut = t                                  # this point is still on the drawn body
+        if cut <= 0.0: return ax, ay                     # clear path: start on the atom
+        t = min(1.0, cut + 1.5 / n)
+        return ax + (cx - ax) * t, ay + (cy - ay) * t
     for s in spots:
         if s["kind"] != "inter": continue
         cx, cy = s["x"], s["y"]; ch, rs, its, best0 = s["ch"], s["rs"], s["its"], s["best"]
@@ -434,34 +443,35 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
             p = px[best["lig_atom"]]
             sx, sy = clip_start(cx, cy, float(p.x), float(p.y))
             vx, vy = cx - sx, cy - sy; ln = math.hypot(vx, vy)
-            if ln < 22: continue          # label already sits against the molecule: no leader line
+            if ln < 14: continue          # label already sits against the molecule: no leader line
             ux, uy = vx / ln, vy / ln
             off = 3.5 * (ki - (len(kinds) - 1) / 2)
             ox, oy = -uy * off, ux * off
-            ex, ey = cx - ux * 31 + ox, cy - uy * 31 + oy          # stop at the label edge
+            ex, ey = cx - ux * RAD + ox, cy - uy * RAD + oy        # stop at the label edge
             dash = ' stroke-dasharray="6,4"' if kind in ("hbond", "pi") else ' stroke-dasharray="2,3"' if kind == "hydrophobic" else ""
-            body.append(f'<line x1="{sx+ox:.1f}" y1="{sy+oy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{COL[kind]}" stroke-width="2.2"{dash} opacity="0.9"/>')
+            body.append(f'<line x1="{sx+ox:.1f}" y1="{sy+oy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{COL[kind]}" stroke-width="3"{dash} opacity="0.95"/>')
             if SHOW_DIST and kind in ("hbond", "ionic"):
-                mx, my = cx - ux * (31 + 20) + ox, cy - uy * (31 + 20) + oy
-                body.append(f'<text x="{mx:.1f}" y="{my-3:.1f}" font-size="{11*FS:.1f}" fill="{COL[kind]}" text-anchor="middle" font-family="Arial" stroke="{BG}" stroke-width="2.4" paint-order="stroke">{best["dist"]:.1f}</text>')
-        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="31" fill="{rescol(rn)}" stroke="#555" stroke-width="1.2"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+4:.1f}" font-size="{12.5*FS:.1f}" font-weight="bold" text-anchor="middle" fill="{TX}" font-family="Arial" stroke="{BG}" stroke-width="3" paint-order="stroke">{label}</text>')
+                mx, my = cx - ux * (RAD + 20) + ox, cy - uy * (RAD + 20) + oy
+                body.append(f'<text x="{mx:.1f}" y="{my-3:.1f}" font-size="{12*FS:.1f}" fill="{COL[kind]}" text-anchor="middle" font-family="Arial" stroke="{BG}" stroke-width="2.4" paint-order="stroke">{best["dist"]:.1f}</text>')
+        fill = COL[kinds[0]] if INTERCOL else rescol(rn)   # by interaction type, or by residue type
+        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{RAD:.1f}" fill="{fill}" stroke="#4a4f5c" stroke-width="1.6"/>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+4.6:.1f}" font-size="{13.5*FS:.1f}" font-weight="bold" text-anchor="middle" fill="{TX}" font-family="Arial" stroke="{BG}" stroke-width="3" paint-order="stroke">{label}</text>')
     # ---- the rest of the pocket: same geometry-driven placement, drawn smaller and dashed
     for s in spots:
         if s["kind"] != "rest" or not SHOW_REST: continue
         cx, cy = s["x"], s["y"]
-        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="18" fill="{rescol(s["rn"])}" fill-opacity="0.45" stroke="#8d97ab" stroke-width="0.9" stroke-dasharray="3,2"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+3.4:.1f}" font-size="{9.5*FS:.1f}" text-anchor="middle" fill="{SUB}" font-family="Arial" stroke="{BG}" stroke-width="2.6" paint-order="stroke">{_res_label(s["rn"], s["num"], s["ch"])}</text>')
+        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{18*FS:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.45" stroke="#8d97ab" stroke-width="1.2" stroke-dasharray="3,2"/>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+3.8*FS:.1f}" font-size="{10.5*FS:.1f}" text-anchor="middle" fill="{SUB}" font-family="Arial" stroke="{BG}" stroke-width="2.6" paint-order="stroke">{_res_label(s["rn"], s["num"], s["ch"])}</text>')
     # ---- legend
-    leg = [f'<text x="14" y="24" font-size="{14*FS:.1f}" font-weight="bold" font-family="Arial" fill="{TX}">{title}</text>']
+    leg = [f'<text x="14" y="24" font-size="{15*FS:.1f}" font-weight="bold" font-family="Arial" fill="{TX}">{title}</text>']
     present = [k for k in COLORS if any(i["type"] == k for i in inter)]
     rows = [("line", k) for k in present] + ([("dash", "pocket")] if (rest and SHOW_REST) else [])
     for q, (kind, k) in enumerate(rows):
         yy = H - 18 - 19 * (len(rows) - 1 - q)
         if kind == "line":
-            leg.append(f'<line x1="14" y1="{yy-4}" x2="48" y2="{yy-4}" stroke="{COL[k]}" stroke-width="2.4"/><text x="56" y="{yy}" font-size="{12*FS:.1f}" font-family="Arial" fill="{TX}">{LABELS[k]}</text>')
+            leg.append(f'<line x1="14" y1="{yy-4}" x2="48" y2="{yy-4}" stroke="{COL[k]}" stroke-width="3"/><text x="56" y="{yy}" font-size="{12.5*FS:.1f}" font-family="Arial" fill="{TX}">{LABELS[k]}</text>')
         else:
-            leg.append(f'<circle cx="31" cy="{yy-4}" r="8" fill="#dfe4ee" stroke="#8d97ab" stroke-dasharray="3,2"/><text x="56" y="{yy}" font-size="{12*FS:.1f}" font-family="Arial" fill="{TX}">Other pocket residue (within 5.5 A, no interaction detected)</text>')
+            leg.append(f'<circle cx="31" cy="{yy-4}" r="8" fill="#dfe4ee" stroke="#8d97ab" stroke-dasharray="3,2"/><text x="56" y="{yy}" font-size="{12.5*FS:.1f}" font-family="Arial" fill="{TX}">Other pocket residue (within 5.5 A, no interaction detected)</text>')
     svg = svg.replace("</svg>", "".join(body + leg) + "</svg>")
     # the background has to go behind the molecule, so it is inserted right after the opening tag
     _i = svg.index(">", svg.index("<svg")) + 1

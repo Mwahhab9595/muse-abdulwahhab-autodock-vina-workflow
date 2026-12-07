@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.7.0
+From his test of 1.6.0.
+
+- The interaction lines start on the ligand atom again. A line is only shortened where it would run over
+  the drawn ligand body, so every line touches its atom and none of them crosses the picture.
+- Stronger colours and thicker lines in the 2D diagram, with larger text, checked at the normal zoom
+  instead of zoomed in.
+- The ligand is no longer buried in the pocket surface: the surface is see-through by default and the
+  front section is cut further back, so every ligand atom stays visible while the surface still shows
+  the cavity.
+- Ligand sticks are thicker (between the old thin cylinders and ball-and-stick), still cylinders only.
+- The protein style that used to be called "Lines" is now "Wireframe (lines)", and Sticks is clearly
+  thicker than it, so the two are easy to tell apart.
+- The 3D view and the 2D diagram now sit side by side, aligned, with the heading "3D interaction
+  diagram" over the 3D view and each one's settings in a compact row underneath it.
+- In the 2D diagram the residue circles grow with the font size, and the circles can be coloured by
+  interaction type as well as by residue type.
+- The Report button opens the report and closes it again on a second click.
+
 ## 1.6.0
 The 2D diagram, the sliders and the ligand drawing.
 

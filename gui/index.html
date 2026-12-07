@@ -131,6 +131,17 @@ html[data-theme="light"] .crow.warn{background:#fff6e2}
 html[data-theme="light"] code{background:#e8edf7}
 html[data-theme="light"] .kv div{background:#eef2f9}
 html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
+
+/* v1.7.0: 3D and 2D side by side, each with a compact settings row underneath */
+.grid2{align-items:start}
+.grid2 .viewer{height:560px}
+.grid2 .svgbox{height:560px;display:flex;align-items:center;justify-content:center}
+.grid2 .svgbox svg{max-height:560px;max-width:100%;width:auto;height:auto;margin:auto}
+.compact{border:1px solid var(--line);background:var(--card2);border-radius:10px;padding:8px;margin-top:8px}
+.compact .dispgrid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
+.compact label{font-size:11px;margin:0 0 2px}
+.compact select,.compact input[type=color]{font-size:11.5px;padding:1px 3px}
+.compact .note{font-size:10.5px}
 </style></head><body>
 <header><div class="logo"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polygon points="26,10 38.5,17.2 38.5,31.6 26,38.8 13.5,31.6 13.5,17.2" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linejoin="round"/><circle cx="26" cy="24.4" r="4.6" fill="#ffffff"/><rect x="34" y="37.5" width="21" height="17.5" rx="3.6" fill="none" stroke="#8ef0c8" stroke-width="2.6" stroke-dasharray="4.5 3"/><circle cx="44.5" cy="46.2" r="3.5" fill="#ffffff"/></svg></div><div><h1>Abdulwahhab Vina Workflow</h1><small>Validated AutoDock Vina docking | runs entirely on your computer | <span id="verlbl"></span></small></div></header>
 <div class="app">
@@ -221,7 +232,7 @@ html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
  <div id="valbox"></div><div class="kv" id="kv"></div>
  <div class="scroll" style="max-height:230px"><table id="tbl" class="res"></table></div>
  <div style="margin:12px 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="saveall" type="button">Save results to folder</button><a class="btn ghost" id="zip">Download all outputs (ZIP)</a>
-  <a class="btn ghost" id="fcsv">Table (CSV)</a><a class="btn ghost" id="fpdb">Best poses (PDB)</a><a class="btn ghost" id="frep">Report</a></div>
+  <a class="btn ghost" id="fcsv">Table (CSV)</a><a class="btn ghost" id="fpdb">Best poses (PDB)</a><button class="btn ghost" id="frep" type="button">Report</button></div>
  <div id="savemsg" class="note"></div>
  <div id="tabbox" class="hide" style="margin:14px 0">
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">Interactions table</h2><span class="note" id="tabnote"></span><button class="btn ghost" id="tabcsv" type="button">Download CSV</button></div>
@@ -231,10 +242,12 @@ html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">Report</h2><a class="btn ghost" id="repdl">Download report (Markdown)</a></div>
   <div class="md" id="rephtml"></div>
  </div>
- <div class="disp" id="dispbox">
+ <div class="grid2" style="margin-top:8px">
+  <div><h2>3D interaction diagram</h2><div class="note" id="vt" style="margin:-2px 0 6px;font-weight:600">Select a compound</div><div class="pillbar" id="poselist"></div><div id="v5" class="viewer"></div><div class="legend" id="leg5"></div>
+   <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="surf" style="width:auto">pocket surface</label><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="cut" style="width:auto" checked>cut front section</label></div> <div class="disp compact" id="dispbox">
   <div class="disphead"><b>Display</b><span class="note" style="margin:0">changes the 3D view only; nothing is docked again</span><button class="btn ghost" id="dispreset" type="button" style="margin-left:auto">Reset to defaults</button></div>
   <div class="dispgrid">
-   <div><label>Protein style</label><select data-d="pstyle"><option value="cartoon">Cartoon</option><option value="sticks">Sticks</option><option value="lines">Lines</option><option value="hidden">Hidden</option></select></div>
+   <div><label>Protein style</label><select data-d="pstyle"><option value="cartoon">Cartoon</option><option value="sticks">Sticks</option><option value="lines">Wireframe (lines)</option><option value="hidden">Hidden</option></select></div>
    <div><label>Protein colour</label><select data-d="pcolor"><option value="element">Default (single tone)</option><option value="residue">By residue type</option><option value="chain">By chain</option><option value="single">One colour I pick</option></select></div>
    <div id="pcolor1wrap"><label>Protein colour</label><input type="color" data-d="pcolor1" value="#93a3c9"></div>
    <div><label>Ligand style</label><select data-d="lstyle"><option value="sticks">Sticks</option><option value="ball">Ball and stick</option><option value="spheres">Spheres</option><option value="lines">Lines</option></select></div>
@@ -243,20 +256,18 @@ html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
    <div id="bgcolorwrap"><label>Background colour</label><input type="color" data-d="bgcolor" value="#0a0f1e"></div>
    <div><label>Residue labels</label><select data-d="labels"><option value="on">Shown</option><option value="off">Hidden</option></select></div>
    <div><label>Distance labels</label><select data-d="distlabels"><option value="on">Shown</option><option value="off">Hidden</option></select></div>
-   <div><label>Surface opacity <span id="opv">100%</span></label><input type="range" min="10" max="100" step="5" data-d="surfopacity" value="100"></div>
+   <div><label>Surface opacity <span id="opv">100%</span></label><input type="range" min="10" max="100" step="5" data-d="surfopacity" value="55"></div>
    <div><label>Pocket distance <span id="pkv">contacts only</span></label><input type="range" min="0" max="10" step="1" data-d="pocket" value="0"><div class="note" style="margin:4px 0 0">How far around the ligand residues are drawn. 0 = only the residues that touch it.</div></div>
-   <div><label>Cut depth <span id="cdv">0.8 Å</span></label><input type="range" min="-3" max="3" step="0.1" data-d="cutdepth" value="0.8"><div class="note" style="margin:4px 0 0">Higher opens the pocket surface more. Needs "pocket surface" on.</div></div>
+   <div><label>Cut depth <span id="cdv">0.8 Å</span></label><input type="range" min="-3" max="3" step="0.1" data-d="cutdepth" value="1.5"><div class="note" style="margin:4px 0 0">Higher opens the pocket surface more. Needs "pocket surface" on.</div></div>
   </div>
  </div>
- <div class="grid2" style="margin-top:8px">
-  <div><h2 id="vt">Select a compound</h2><div class="pillbar" id="poselist"></div><div id="v5" class="viewer"></div><div class="legend" id="leg5"></div>
-   <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="surf" style="width:auto">pocket surface</label><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="cut" style="width:auto" checked>cut front section</label></div></div>
+  </div>
   <div><h2>2D interaction diagram</h2><div class="svgbox" id="d2"><div class="note" style="padding:20px;color:#555">Select a compound.</div></div>
    <div style="margin-top:8px;display:flex;gap:8px"><button class="btn ghost" id="svgdl" type="button">Save diagram (SVG)</button><button class="btn ghost" id="pngdl" type="button">Save diagram (PNG)</button></div>
-   <div id="d2panel" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
+   <div id="d2panel" class="compact">
     <div class="note" style="margin:0 0 6px">Diagram look (saved with your settings, same as the Display panel)</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-     <div><label>Residue colours</label><select data-d2="rescolor"><option value="type">By residue type</option><option value="mono">One colour</option></select></div>
+     <div><label>Residue colours</label><select data-d2="rescolor"><option value="type">By residue type</option><option value="inter">By interaction type</option><option value="mono">One colour</option></select></div>
      <div><label>Background</label><select data-d2="bg"><option value="light">White</option><option value="dark">Dark</option></select></div>
      <div style="min-width:150px"><label>Font size <span id="d2fv">100%</span></label><input type="range" min="0.8" max="1.4" step="0.05" data-d2="font" value="1"></div>
     </div>
@@ -359,7 +370,7 @@ document.querySelectorAll('[data-d2]').forEach(e=>{const k=e.dataset.d2;
   e.oninput=apply;e.onchange=apply});
 document.querySelectorAll('[data-d2c]').forEach(e=>{e.oninput=()=>{D2.col[e.dataset.d2c]=e.value;d2Apply()}});
 $('d2reset').onclick=()=>{D2=JSON.parse(JSON.stringify(D2DEF));d2Sync();d2Apply()};
-const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surfopacity:100,pocket:0,cutdepth:0.8};
+const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surfopacity:55,pocket:0,cutdepth:1.5};
 let DISP=Object.assign({},DISPDEF);
 function applyTheme(t){document.documentElement.dataset.theme=(t==='light')?'light':'dark'}
 let jid=null,timer=null,comps=[],chains=[],cinfo=null,pdbText=null,boxM='cocrystal',selRes=new Set(),boxRes=null,pockIdx=1,curComp=null,curPose=1,poseData=null,recText=null,diagData=null,v1=null,v3=null,v5=null,structCache=null,seqCache=null,ligCodes=null,ligCopy=null,pocketList=null,selPaint=new Set(),dragStart=null,dragMode=true,pepNote='';
@@ -662,7 +673,7 @@ async function show(){
   $('tbl').innerHTML=r.ranked.length?'<tr>'+cols.map(c=>`<th>${names[c]}</th>`).join('')+'</tr>'+r.ranked.map(x=>'<tr data-c="'+esc(x.compound)+'" data-p="'+x.pose+'">'+cols.map(c=>`<td class="${c=='vina'?'sc':''}">${esc(x[c]??'')}</td>`).join('')+'</tr>').join(''):'';
   document.querySelectorAll('#tbl tr[data-c]').forEach(tr=>tr.onclick=()=>{document.querySelectorAll('#tbl tr').forEach(x=>x.classList.remove('sel'));tr.classList.add('sel');openComp(tr.dataset.c,+tr.dataset.p)});
   intData=null;$('tabbox').classList.add('hide');$('repbox').classList.add('hide');
-  $('zip').href='/api/zip?id='+jid;$('fcsv').href='/api/file?id='+jid+'&name=ranked.csv';$('fpdb').href='/api/file?id='+jid+'&name=best_poses.pdb';$('frep').href='/api/report?id='+jid;
+  $('zip').href='/api/zip?id='+jid;$('fcsv').href='/api/file?id='+jid+'&name=ranked.csv';$('fpdb').href='/api/file?id='+jid+'&name=best_poses.pdb';
   poseData=(await J('/api/poses?id='+jid)).j;recText=await (await fetch('/api/receptor?id='+jid)).text();
   if(r.ranked.length){const f=document.querySelector('#tbl tr[data-c]');if(f)f.click()}
 }
@@ -699,7 +710,7 @@ function protColorSpec(){
 function protStyleSpec(){
   if(DISP.pstyle==='hidden')return null;
   const c=protColorSpec();
-  if(DISP.pstyle==='sticks')return {stick:Object.assign({radius:.12,colorscheme:'rasmol'},c||{})};
+  if(DISP.pstyle==='sticks')return {stick:Object.assign({radius:.2,colorscheme:'rasmol'},c||{})};
   if(DISP.pstyle==='lines')return {line:Object.assign({linewidth:1.4,colorscheme:'rasmol'},c||{})};
   if(c&&c.colorscheme)return {cartoon:Object.assign({opacity:.85},c)};
   return {cartoon:{color:(c&&c.color)||'#93a3c9',opacity:.42}}}
@@ -708,7 +719,7 @@ function ligStyleSpec(){
   if(DISP.lstyle==='ball')return {stick:{radius:.11,colorscheme:cs},sphere:{scale:.28,colorscheme:cs}};
   if(DISP.lstyle==='spheres')return {sphere:{scale:.3,colorscheme:cs}};
   if(DISP.lstyle==='lines')return {line:{linewidth:1.6,colorscheme:cs}};
-  return {stick:{radius:.15,colorscheme:cs}}}   // plain sticks: cylinders only, no atom balls
+  return {stick:{radius:.22,colorscheme:cs}}}   // plain sticks: cylinders only, no atom balls
 function draw5(ent,keepView){
   const view=(keepView&&v5&&v5.getView)?Array.from(v5.getView()):null;
   v5=mkViewer('v5',bgColor());ligModel=null;v5.addModel(recText,'pdb');
@@ -900,7 +911,9 @@ async function showReport(){
   $('rephtml').innerHTML=mdToHtml(t||'No report for this run.');
   $('repbox').scrollIntoView({behavior:'smooth',block:'start'})}
 $('fcsv').onclick=e=>{e.preventDefault();showTable()};
-$('frep').onclick=e=>{e.preventDefault();showReport()};
+$('frep').onclick=e=>{e.preventDefault();
+  if(!$('repbox').classList.contains('hide')){$('repbox').classList.add('hide');return}
+  showReport()};
 $('tabcsv').onclick=tableCSV;
 $('saveall').onclick=async()=>{
   const m=$('savemsg');

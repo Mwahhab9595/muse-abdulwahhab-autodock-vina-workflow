@@ -20,8 +20,8 @@ LOCK = threading.Lock()
 DISPLAY_DEFAULTS = {"pstyle": "cartoon", "pcolor": "element", "pcolor1": "#93a3c9",
                     "lstyle": "sticks", "lcarbon": "green",
                     "bg": "navy", "bgcolor": "#0a0f1e",
-                    "labels": "on", "distlabels": "on", "surfopacity": 100,
-                    "pocket": 0.0, "cutdepth": 0.8}
+                    "labels": "on", "distlabels": "on", "surfopacity": 55,
+                    "pocket": 0.0, "cutdepth": 1.5}
 DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "pcolor": ("element", "residue", "chain", "single"),
                    "lstyle": ("sticks", "ball", "spheres", "lines"),
@@ -30,7 +30,7 @@ DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "labels": ("on", "off"), "distlabels": ("on", "off")}
 THEMES = ("dark", "light")
 DIAGRAM_DEFAULTS = {"rescolor": "type", "bg": "light", "font": 1.0, "rest": "on", "distlabels": "on",
-                    "col_hbond": "#2e9d4f", "col_hydrophobic": "#e38b1d", "col_ionic": "#d8453d", "col_pi": "#8a4fd6"}
+                    "col_hbond": "#0f8a46", "col_hydrophobic": "#c9720a", "col_ionic": "#cf2f2f", "col_pi": "#6d3fc9"}
 DEFAULTS = {"exhaustiveness": 8, "num_poses": 10, "seed": 42, "cpu": 0, "scoring": "vina", "energy_range": 3.0,
             "min_rmsd": 1.0, "padding": 5.0, "min_box": 20.0, "max_box": 40.0, "rmsd_cutoff": 2.0, "ph": 7.4,
             "vina_path": "", "theme": "dark", "display": dict(DISPLAY_DEFAULTS), "diagram": dict(DIAGRAM_DEFAULTS)}
@@ -55,7 +55,7 @@ def clean_diagram(v):
             except (TypeError, ValueError): pass
             continue
         if k == "bg": out[k] = "dark" if str(val) == "dark" else "light"; continue
-        if k == "rescolor": out[k] = "mono" if str(val) == "mono" else "type"; continue
+        if k == "rescolor": out[k] = "inter" if str(val) == "inter" else ("mono" if str(val) == "mono" else "type"); continue
         if k in ("rest", "distlabels"): out[k] = "off" if str(val) == "off" else "on"; continue
     return out
 
@@ -102,6 +102,16 @@ def load_settings():
     except Exception: s["display"] = dict(DISPLAY_DEFAULTS)
     try: s["diagram"] = clean_diagram(s.get("diagram") or {})
     except Exception: s["diagram"] = dict(DIAGRAM_DEFAULTS)
+    # 1.7.0: the pocket surface used to be opaque, which buried the ligand. Once, move an older
+    # settings file to the new see-through defaults so upgrading actually shows the whole ligand.
+    try: ver = float(s.get("settings_version") or 0)
+    except Exception: ver = 0.0
+    if ver < 1.7:
+        s["display"]["surfopacity"] = DISPLAY_DEFAULTS["surfopacity"]
+        s["display"]["cutdepth"] = DISPLAY_DEFAULTS["cutdepth"]
+        for k in ("col_hbond", "col_hydrophobic", "col_ionic", "col_pi"):
+            s["diagram"][k] = DIAGRAM_DEFAULTS[k]      # the 1.7.0 palette
+        s["settings_version"] = 1.7
     if s.get("theme") not in THEMES: s["theme"] = "dark"
     return s
 
