@@ -133,7 +133,18 @@ def main():
                 print("could not switch downloads on:", e, flush=True)
             webview.create_window(f"{vina_gui.version.APP_NAME} {vina_gui.version.VERSION}", url, width=1360, height=860,
                                   min_size=(1000, 650), js_api=Api())
-            webview.start()     # returns when the window is closed
+            # Windows reads the window icon from the exe, but the title bar falls back to the
+            # Python icon when that is missing, so set it here too. webview.start(icon=...) only
+            # exists from pywebview 5 on, hence the signature check.
+            _kw = {}
+            try:
+                import inspect as _inspect
+                _ico = os.path.join(vina_gui.HERE, "assets", "avw.ico")
+                if os.path.isfile(_ico) and "icon" in _inspect.signature(webview.start).parameters:
+                    _kw["icon"] = _ico
+            except Exception as e:
+                print("could not set the window icon:", e, flush=True)
+            webview.start(**_kw)     # returns when the window is closed
             return
         except Exception as e:
             print("Window could not open, using the browser instead:", e, flush=True)
