@@ -91,6 +91,28 @@ class Api:
             return {"ok": False, "error": "Could not open the folder: %s" % e}
 
 
+def _no_page_zoom():
+    """WebView2 zooms the whole page on Ctrl+wheel by default, and the program window has no use for
+    that: Ctrl+wheel belongs to the 3D view's pocket surface. pywebview switches zoom control on for the
+    Windows backend, so wrap its settings pass and switch it off. On any other platform, or if a future
+    pywebview changes shape, this quietly does nothing."""
+    try:
+        from webview.platforms import edgechromium as ec
+    except Exception:
+        return
+    orig = getattr(getattr(ec, "EdgeChrome", None), "_apply_settings", None)
+    if orig is None or getattr(orig, "_avw_nozoom", False):
+        return
+
+    def patched(self, settings):
+        orig(self, settings)
+        try: settings.IsZoomControlEnabled = False
+        except Exception: pass
+
+    patched._avw_nozoom = True
+    ec.EdgeChrome._apply_settings = patched
+
+
 def main():
     srv, port = vina_gui.make_server()
     url = f"http://localhost:{port}"
@@ -103,6 +125,7 @@ def main():
     if "--browser" not in sys.argv:
         try:
             import webview
+            _no_page_zoom()
             try:
                 # without this the window cancels every download silently, so the export buttons did nothing
                 webview.settings["ALLOW_DOWNLOADS"] = True

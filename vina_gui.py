@@ -20,7 +20,8 @@ LOCK = threading.Lock()
 DISPLAY_DEFAULTS = {"pstyle": "cartoon", "pcolor": "element", "pcolor1": "#93a3c9",
                     "lstyle": "sticks", "lcarbon": "green",
                     "bg": "navy", "bgcolor": "#0a0f1e",
-                    "labels": "on", "distlabels": "on", "surfopacity": 100}
+                    "labels": "on", "distlabels": "on", "surfopacity": 100,
+                    "pocket": 0.0, "cutdepth": 0.8}
 DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "pcolor": ("element", "residue", "chain", "single"),
                    "lstyle": ("sticks", "ball", "spheres", "lines"),
@@ -55,6 +56,17 @@ def clean_display(v):
             try: n = int(float(val))
             except Exception: raise ValueError("Display setting 'surfopacity' must be a number")
             out[k] = max(10, min(100, n))
+        elif k == "pocket":
+            # 0 = draw only the residues that touch the ligand (the look before 1.4.0); otherwise the
+            # distance in A around the ligand that a residue may sit and still be drawn.
+            try: n = float(val)
+            except Exception: raise ValueError("Display setting 'pocket' must be a number")
+            n = max(0.0, min(8.0, n))
+            out[k] = 0.0 if n < 3.5 else round(n, 1)
+        elif k == "cutdepth":
+            try: n = float(val)
+            except Exception: raise ValueError("Display setting 'cutdepth' must be a number")
+            out[k] = round(max(-3.0, min(3.0, n)), 1)
     return out
 
 

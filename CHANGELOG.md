@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0
+Mouse control for the 3D view, from his request after the 1.3.0 test.
+
+- The mouse wheel over the pose view zooms in and out, and the page no longer scrolls under it.
+- Ctrl+wheel over the pose view opens and closes the pocket surface cut, live: the cutting plane moves
+  in and out as you scroll, nothing is docked again and the camera stays where it is. The page itself
+  cannot zoom in the program window any more, so Ctrl+wheel cannot resize the whole window instead.
+- New "Pocket distance" slider in the Display panel: how far around the ligand a residue may sit and
+  still be drawn as thin sticks, 3.5 to 8 A. 0 = "contacts only", the look before 1.4.0, which is also
+  the default.
+- New "Cut depth" slider next to the surface opacity, kept in sync with Ctrl+wheel. The "cut front
+  section" switch still turns the cut off completely.
+- Both new values are saved with the rest of the settings, and "Reset to defaults" puts them back.
+
 ## 1.3.0
 Customisation, from his request after the 1.2.0 test.
 
