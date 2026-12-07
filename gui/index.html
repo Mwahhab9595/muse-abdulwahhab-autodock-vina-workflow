@@ -74,6 +74,17 @@ nav hr{border:0;border-top:1px solid var(--line);margin:12px 6px}
 .pk{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;background:var(--card2);font-size:12.5px;cursor:pointer}.pk.on{border-color:var(--ac)}
 .tabs{display:flex;gap:6px;margin:10px 0}.tabs .pill{border-radius:8px}
 .svgbox{background:#fff;border-radius:12px;overflow:auto;text-align:center}.svgbox svg{width:100%;height:auto;display:block}
+.seqline{margin-top:8px}.seqname{font-weight:700;color:var(--mut);margin-bottom:2px}
+.seqbox{overflow-x:auto;overflow-y:hidden;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:3px 4px}
+.seqrow{display:flex;white-space:nowrap}
+.seqnums{position:relative;height:12px;font:9px/1 ui-monospace,Menlo,Consolas,monospace;color:var(--mut)}
+.seqnums span{position:absolute;top:0}
+.aa{flex:0 0 10px;width:10px;box-sizing:border-box;text-align:center;font:11px/1.5 ui-monospace,Menlo,Consolas,monospace;
+    color:var(--tx);cursor:pointer;user-select:none;border-radius:2px}
+.aa.tick{border-left:1px solid var(--line)}
+.aa.het{color:var(--warn);font-weight:700}
+.aa.sel{background:var(--ac);color:#fff}
+.pill.ghosted{opacity:.55}
 code{background:var(--card2);padding:1px 6px;border-radius:5px}
 .guide h3{margin:18px 0 6px;color:#cfd8ff}.guide li{margin:4px 0}.guide p{margin:6px 0}
 .setgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
@@ -172,7 +183,12 @@ html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
   <div class="pillbar" id="bm">
    <span class="pill on" data-m="cocrystal">Co-crystal ligand</span><span class="pill" data-m="residues">Click residues in 3D</span>
    <span class="pill" data-m="pocket">Pocket detection</span><span class="pill" data-m="manual">Manual coordinates</span></div>
-  <div id="bm_cocrystal"><label>Ligand ID in the structure (1-3 characters, e.g. BEN)</label><input id="lig" maxlength="3" placeholder="auto-filled when found">
+  <div id="bm_cocrystal"><label>Ligands found in this structure</label>
+   <div id="ligchips" class="pillbar"><span class="note">Reading the ligands in this structure...</span></div>
+   <div id="ligcopies" class="pillbar hide"></div>
+   <div id="lignote"></div>
+   <label><input type="checkbox" id="showwet" style="width:auto"> show waters and ions in the list</label>
+   <label>Or type the ligand ID (1-3 characters, e.g. BEN)</label><input id="lig" maxlength="3" placeholder="auto-filled when found">
    <div class="note">Validation: the program re-docks this known ligand and compares it with the crystal pose. RMSD must be under the limit in Settings (default 2 &Aring;). If it fails, docking stops, on purpose.</div></div>
   <div id="bm_residues" class="hide"><div class="note">Click residues on the protein in the 3D view to add or remove them. The box is built around them.</div><div id="selres" class="pillbar"></div>
    <button class="btn ghost" id="clrres" type="button">Clear selection</button></div>
@@ -185,6 +201,7 @@ html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
   <div style="margin-top:12px"><button class="btn" data-go="p4">Next: run</button></div>
  </div>
  <div class="card"><h2>3D view</h2><div id="v3" class="viewer"></div>
+  <div id="seqwrap" class="hide"><div class="note" style="margin:8px 0 4px">Sequence: click a residue to add or remove it, drag across to take a range. The selection becomes the box when the method is "Click residues in 3D".</div><div id="seqv"></div></div>
   <div class="note">Cartoon = protein, sticks = bound ligand, green box = docking box. Rotate with the mouse. In the Results view the wheel zooms without moving the page, Ctrl+wheel opens or closes the pocket surface cut, and the Display panel has sliders for the pocket distance and the cut depth.</div></div>
 </div></section>
 
@@ -298,7 +315,7 @@ html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
 const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surfopacity:100,pocket:0,cutdepth:0.8};
 let DISP=Object.assign({},DISPDEF);
 function applyTheme(t){document.documentElement.dataset.theme=(t==='light')?'light':'dark'}
-const $=id=>document.getElementById(id);let jid=null,timer=null,comps=[],chains=[],cinfo=null,pdbText=null,boxM='cocrystal',selRes=new Set(),boxRes=null,pockIdx=1,curComp=null,curPose=1,poseData=null,recText=null,diagData=null,v1=null,v3=null,v5=null,structCache=null;
+const $=id=>document.getElementById(id);let jid=null,timer=null,comps=[],chains=[],cinfo=null,pdbText=null,boxM='cocrystal',selRes=new Set(),boxRes=null,pockIdx=1,curComp=null,curPose=1,poseData=null,recText=null,diagData=null,v1=null,v3=null,v5=null,structCache=null,seqCache=null,ligCodes=null,ligCopy=null,pocketList=null,selPaint=new Set(),dragStart=null,dragMode=true,pepNote='';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const J=async(u,b)=>{const r=await fetch(u,b===undefined?{}:{method:'POST',body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}return {ok:r.ok,j}};
 function goto(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('hide',x.id!==p));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
@@ -361,7 +378,7 @@ function drawChains(){
   if(j.chains.length===1&&!chains.length){chains=[j.chains[0].id];drawChains();loadView1()}
 }
 async function structure(){
-  const {ok,j}=await J('/api/structure',{...pdbBody(),chains});if(!ok)throw new Error(j.error);return j.pdb}
+  const {ok,j}=await J('/api/structure',{...pdbBody(),chains});if(!ok)throw new Error(j.error);seqCache=j.seq||[];return j.pdb}
 async function loadView1(){
   if(!chains.length){$('v1').classList.add('hide');return}
   $('v1').classList.remove('hide');v1=mkViewer('v1');const t=await structure();structCache=t;
@@ -377,30 +394,137 @@ function pbody(){return pdbBody()}
 $('exall').onclick=async()=>{await loadExample();goto('p1')};
 $('exall2').onclick=async()=>{await loadExample();goto('p4')};
 // ---------- step 3 box
+function ligKey(c){return c.chain+':'+c.num}
+function selCode(){return ($('lig').value||'').trim().toUpperCase()}
+function chainOrder(ch){const s=(seqCache||[]).find(x=>x.chain===ch);return s?s.residues.map(r=>r.n):[]}
+
 document.querySelectorAll('#bm .pill').forEach(p=>p.onclick=()=>{boxM=p.dataset.m;document.querySelectorAll('#bm .pill').forEach(x=>x.classList.toggle('on',x===p));
- ['cocrystal','residues','pocket','manual'].forEach(m=>$('bm_'+m).classList.toggle('hide',m!==boxM));if(boxM==='pocket')loadPockets();drawV3()});
+ ['cocrystal','residues','pocket','manual'].forEach(m=>$('bm_'+m).classList.toggle('hide',m!==boxM));
+ if(boxM==='pocket')loadPockets();if(boxM==='cocrystal')loadLigands();drawV3(boxRes)});
 async function enterP3(){
   if(!cinfo||!chains.length){$('boxinfo').innerHTML='<span style="color:var(--warn)">Go to step 1 first: load the protein and choose the chain(s).</span>';return}
-  if(!structCache)structCache=await structure();drawV3()}
+  if(!structCache)structCache=await structure();
+  renderSeq();drawV3(boxRes);loadLigands()}
+
+// --- 3D view: one rebuild per structure or method change, never per click, and the camera is kept
 function drawV3(boxData){
-  if(!structCache)return;v3=mkViewer('v3');v3.addModel(structCache,'pdb');
-  v3.setStyle({hetflag:false},{cartoon:{color:'#8a97b8',opacity:.75}});v3.setStyle({hetflag:true},{stick:{radius:.22,colorscheme:'greenCarbon'}});
-  if(boxM==='residues'){
-    selRes.forEach(k=>{const [c,n]=k.split(':');v3.addStyle({chain:c,resi:+n,hetflag:false},{stick:{radius:.2,color:'#ffd24a'}})});
-    v3.setClickable({hetflag:false},true,a=>{const k=a.chain+':'+a.resi;selRes.has(k)?selRes.delete(k):selRes.add(k);showRes();drawV3()});
-  }
-  if(boxData){const [x,y,z]=boxData.center,[a,b,c]=boxData.size;v3.addBox({center:{x,y,z},dimensions:{w:a,h:b,d:c},color:'#2ecc9a',opacity:.18});v3.addBox({center:{x,y,z},dimensions:{w:a,h:b,d:c},color:'#2ecc9a',wireframe:true})}
-  v3.zoomTo();v3.render()}
+  if(!structCache)return;
+  const view=(v3&&v3.getView)?Array.from(v3.getView()):null;
+  v3=mkViewer('v3');v3.addModel(structCache,'pdb');
+  v3.setStyle({hetflag:false},{cartoon:{color:'#8a97b8',opacity:.75}});
+  const code=selCode();
+  if(ligCodes&&code){
+    v3.setStyle({hetflag:true},{});
+    const cp=ligCopy?{hetflag:true,resn:code,chain:ligCopy.split(':')[0],resi:+ligCopy.split(':')[1]}:{hetflag:true,resn:code};
+    v3.addStyle(cp,{stick:{radius:.26,colorscheme:'greenCarbon'}});
+  } else v3.setStyle({hetflag:true},{stick:{radius:.22,colorscheme:'greenCarbon'}});
+  selPaint=new Set();
+  if(boxM==='residues') v3.setClickable({hetflag:false},true,onAtomClick);
+  paintPocketRes();
+  paintSel();
+  paintShapes(boxData);
+  if(view)v3.setView(view);else v3.zoomTo();
+  v3.render()}
+function onAtomClick(a){const k=a.chain+':'+a.resi;selRes.has(k)?selRes.delete(k):selRes.add(k);paintSel();markSeq()}
+// Only the residues that changed are restyled, so the camera and the picking stay put.
+function paintSel(){
+  if(!v3){showRes();return}
+  const want=new Set(selRes);
+  selPaint.forEach(k=>{if(!want.has(k)){const [c,n]=k.split(':');v3.setStyle({chain:c,resi:+n,hetflag:false},{cartoon:{color:'#8a97b8',opacity:.75}});selPaint.delete(k)}});
+  want.forEach(k=>{if(!selPaint.has(k)){const [c,n]=k.split(':');v3.addStyle({chain:c,resi:+n,hetflag:false},{stick:{radius:.2,color:'#ffd24a'}});selPaint.add(k)}});
+  v3.render();showRes()}
 function showRes(){$('selres').innerHTML=[...selRes].map(k=>`<span class="pill on" data-k="${k}">${esc(k)} &times;</span>`).join('')||'<span class="note">No residues selected.</span>';
- document.querySelectorAll('#selres .pill').forEach(p=>p.onclick=()=>{selRes.delete(p.dataset.k);showRes();drawV3()})}
-$('clrres').onclick=()=>{selRes.clear();showRes();drawV3()};showRes();
+ document.querySelectorAll('#selres .pill').forEach(p=>p.onclick=()=>{selRes.delete(p.dataset.k);paintSel();markSeq()})}
+$('clrres').onclick=()=>{selRes.clear();paintSel();markSeq()};showRes();
+
+// --- shapes: pocket cloud and the box share the viewer, so they are drawn together
+let pocketPaint=new Set();
+function paintPocketRes(){
+  if(!v3)return;
+  pocketPaint.forEach(k=>{const [c,n]=k.split(':');v3.setStyle({chain:c,resi:+n,hetflag:false},{cartoon:{color:'#8a97b8',opacity:.75}})});
+  pocketPaint=new Set();
+  if(boxM!=='pocket')return;
+  const p=(pocketList||[]).find(x=>x.rank===pockIdx);if(!p)return;
+  (p.residues||[]).forEach(k=>{const [c,n]=String(k).split(':');if(!c||!n)return;
+    v3.addStyle({chain:c,resi:+n,hetflag:false},{stick:{radius:.13,color:'#ffb86b'}});pocketPaint.add(c+':'+n)})}
+function paintShapes(box){
+  if(!v3)return;
+  if(v3.removeAllShapes)v3.removeAllShapes();
+  if(boxM==='pocket'){const p=(pocketList||[]).find(x=>x.rank===pockIdx);
+    if(p)(p.cloud||[]).forEach(q=>v3.addSphere({center:{x:q[0],y:q[1],z:q[2]},radius:.55,color:'#ff9f43',opacity:.30}))}
+  if(box){const [x,y,z]=box.center,[a,b,c]=box.size;
+    v3.addBox({center:{x,y,z},dimensions:{w:a,h:b,d:c},color:'#2ecc9a',opacity:.16});
+    v3.addBox({center:{x,y,z},dimensions:{w:a,h:b,d:c},color:'#2ecc9a',wireframe:true})}
+  v3.render()}
+
+// --- ligand chips
+async function loadLigands(){
+  if(!chains.length)return;
+  $('ligchips').innerHTML='<span class="note">Reading the ligands in this structure...</span>';
+  const {ok,j}=await J('/api/ligands',{...pbody(),chains});
+  if(!ok){$('ligchips').innerHTML='<div class="alert a-bad">'+esc(j.error)+'</div>';return}
+  ligCodes=j.codes||[];
+  const cur=selCode();
+  const pick=ligCodes.find(c=>c.res===cur)||ligCodes.find(c=>c.kind==='ligand')||ligCodes[0];
+  if(pick){selectLig(pick.res,pick.res===cur?ligCopy:null,true);previewBox()}else renderLigChips()}
+$('showwet').onchange=()=>renderLigChips();
+function renderLigChips(){
+  const showW=$('showwet').checked,code=selCode();
+  const list=(ligCodes||[]).filter(c=>showW||c.kind==='ligand');
+  $('ligchips').innerHTML=list.map(c=>{
+    const warn=c.kind==='ligand'&&c.n_copies>1&&c.spread>=12;
+    const t=(c.kind==='water'?'water':c.kind==='ion'?'ion':c.atoms+' heavy atoms')+(c.n_copies>1?', '+c.n_copies+' copies, up to '+c.spread+' A apart':'');
+    return `<span class="pill${c.res===code?' on':''}${c.kind!=='ligand'?' ghosted':''}" data-c="${esc(c.res)}" title="${esc(t)}">${esc(c.res)}${c.n_copies>1?' &times;'+c.n_copies:''}${c.peptide?' <b>&#9679;</b>':''}${warn?' <b style="color:var(--warn)">!</b>':''}</span>`}).join('')
+    ||'<span class="note">No ligands found in the selected chain(s).</span>';
+  document.querySelectorAll('#ligchips .pill').forEach(e=>e.onclick=()=>selectLig(e.dataset.c,null))}
+function selectLig(code,copy,quiet){
+  $('lig').value=code;ligCopy=copy||null;
+  const c=(ligCodes||[]).find(x=>x.res===code);
+  renderLigChips();
+  if(c&&c.n_copies>1){
+    const cur=ligCopy||ligKey(c.copies[0]);
+    $('ligcopies').classList.remove('hide');
+    $('ligcopies').innerHTML='<span class="note" style="margin:0 6px 0 0">Copy:</span>'+c.copies.map(x=>
+      `<span class="pill${cur===ligKey(x)?' on':''}" data-k="${esc(ligKey(x))}" title="${x.atoms} atoms, ${x.contacts} protein residues within 4 A">${esc(x.chain)} ${esc(x.num)}</span>`).join('');
+    document.querySelectorAll('#ligcopies .pill').forEach(e=>e.onclick=()=>selectLig(code,e.dataset.k));
+  } else {$('ligcopies').classList.add('hide');$('ligcopies').innerHTML=''}
+  let note='';
+  if(c&&c.kind==='ligand'&&c.n_copies>1&&c.spread>=12)
+    note+='<div class="alert a-warn" style="margin:6px 0">'+c.n_copies+' copies of '+esc(code)+', up to '+c.spread+' &Aring; apart. That usually means a detergent, a lipid or a crystallisation additive. Pick one copy above, or use pocket detection.</div>';
+  if(c&&c.peptide)
+    note+='<div class="alert a-warn" style="margin:6px 0">'+esc(code)+' sits inside a peptide (chain '+esc(c.peptide.chain)+', '+c.peptide.n+' residues). A box around this single residue can clip the ligand. <button class="btn ghost" id="usepep" type="button" style="margin-top:6px">Use the whole peptide for the box</button></div>';
+  $('lignote').innerHTML=note;
+  if($('usepep'))$('usepep').onclick=()=>usePeptide(c.peptide);
+  if(!quiet){drawV3(boxRes);previewBox()}}
+function usePeptide(pep){
+  boxM='residues';selRes=new Set(pep.residues.map(n=>pep.chain+':'+n));
+  document.querySelectorAll('#bm .pill').forEach(x=>x.classList.toggle('on',x.dataset.m==='residues'));
+  ['cocrystal','residues','pocket','manual'].forEach(m=>$('bm_'+m).classList.toggle('hide',m!=='residues'));
+  pepNote='Box from the whole peptide: chain '+esc(pep.chain)+', '+pep.n+' residues. Redocking validation needs one small reference ligand, so this run is marked UNVALIDATED unless you give a reference SMILES and tick "Continue anyway" below.';
+  renderSeq();drawV3(boxRes);previewBox()}
+
+// --- pockets: detected once, switched in the page
 async function loadPockets(){
-  $('pklist').innerHTML='Searching...';const {ok,j}=await J('/api/pockets',{...pbody(),chains});
+  if(pocketList){renderPockets();return}
+  $('pklist').innerHTML='<span class="note">Searching for pockets (once per structure)...</span>';
+  const {ok,j}=await J('/api/pockets',{...pbody(),chains});
   if(!ok){$('pklist').innerHTML='<div class="alert a-bad">'+esc(j.error)+'</div>';return}
-  $('pklist').innerHTML=j.pockets.length?j.pockets.map(p=>`<div class="pk ${p.rank===pockIdx?'on':''}" data-r="${p.rank}"><b>Pocket ${p.rank}</b> | volume about ${p.volume_A3} &Aring;&sup3; | centre ${p.center.join(', ')}<br>Lining residues (${p.n_residues}): ${esc(p.residues.slice(0,14).join(' '))}${p.n_residues>14?' ...':''}</div>`).join(''):'No pockets found.';
-  document.querySelectorAll('.pk').forEach(e=>e.onclick=()=>{pockIdx=+e.dataset.r;document.querySelectorAll('.pk').forEach(x=>x.classList.toggle('on',x===e));previewBox()})}
+  pocketList=j.pockets||[];renderPockets();
+  if(pocketList.length){selectPocket(1,true);paintPocketRes();paintShapes(boxRes);v3&&v3.render()}}
+function renderPockets(){
+  $('pklist').innerHTML=(pocketList||[]).map(p=>`<div class="pk ${p.rank===pockIdx?'on':''}" data-r="${p.rank}"><b>Pocket ${p.rank}</b> | volume about ${p.volume_A3} &Aring;&sup3; | centre ${p.center.join(', ')}<br>Lining residues (${p.n_residues}): ${esc(p.residues.slice(0,14).join(' '))}${p.n_residues>14?' ...':''}<br>Box ${p.box.size.join(' x ')} &Aring;</div>`).join('')||'No pockets found.';
+  document.querySelectorAll('.pk').forEach(e=>e.onclick=()=>selectPocket(+e.dataset.r))}
+function selectPocket(r){
+  pockIdx=r;renderPockets();
+  const p=(pocketList||[]).find(x=>x.rank===r);if(!p)return;
+  boxRes=p.box;
+  paintPocketRes();paintShapes(p.box);
+  $('boxinfo').innerHTML=`Box centre ${p.box.center.join(', ')} | size ${p.box.size.join(' x ')} &Aring;`}
+
+// --- box
 function boxPayload(){
   const b={...pbody(),chains,method:boxM,ligand_id:$('lig').value};
+  if(boxM==='cocrystal'&&ligCopy)b.ligand_copy=ligCopy;
   if(boxM==='residues')b.residues=[...selRes];if(boxM==='pocket')b.pocket_index=pockIdx;
   if(boxM==='manual'){b.center=$('mc').value.split(/[ ,;]+/).filter(Boolean);b.size=$('ms').value.split(/[ ,;]+/).filter(Boolean)}
   return b}
@@ -408,8 +532,45 @@ async function previewBox(){
   if(!chains.length){alert('Choose the protein chain(s) in step 1 first.');return}
   const {ok,j}=await J('/api/box',boxPayload());
   if(!ok){$('boxinfo').innerHTML='<div class="alert a-bad">'+esc(j.error)+'</div>';return}
-  boxRes=j;$('boxinfo').innerHTML=`Box centre ${j.center.join(', ')} | size ${j.size.join(' x ')} &Aring;`+(j.note?`<br><span style="color:var(--warn)">${esc(j.note)}</span>`:'');drawV3(j)}
+  boxRes=j;
+  let extra='';
+  if(j.copy)extra+='<br>Box from copy '+esc(j.copy.chain)+' '+esc(j.copy.num)+(j.copy.copies>1?' (1 of '+j.copy.copies+' copies)':'');
+  if(pepNote)extra+='<br><span style="color:var(--warn)">'+pepNote+'</span>';
+  $('boxinfo').innerHTML=`Box centre ${j.center.join(', ')} | size ${j.size.join(' x ')} &Aring;`+(j.note?`<br><span style="color:var(--warn)">${esc(j.note)}</span>`:'')+extra;
+  paintShapes(j);if(boxM==='pocket')paintPocketRes();
+  if(v3)v3.render()}
 $('prevbox').onclick=previewBox;
+
+// --- sequence strip
+function renderSeq(){
+  const wrap=$('seqwrap');if(!seqCache||!seqCache.length){wrap.classList.add('hide');return}
+  wrap.classList.remove('hide');
+  $('seqv').innerHTML=seqCache.map(ch=>{
+    const res=ch.residues;
+    const nums=res.map((r,i)=>r.n%10===0?`<span style="left:${i*10}px">${r.n}</span>`:'').join('');
+    const cells=res.map(r=>`<span class="aa${r.het?' het':''}${selRes.has(ch.chain+':'+r.n)?' sel':''}${r.n%10===0?' tick':''}" data-k="${esc(ch.chain+':'+r.n)}" title="${esc(ch.chain+' '+r.n+' '+r.aa)}">${esc(r.aa)}</span>`).join('');
+    return `<div class="seqline"><div class="seqname">Chain ${esc(ch.chain)} <span class="note" style="margin:0">(${res.length} residues)</span></div><div class="seqbox"><div class="seqnums">${nums}</div><div class="seqrow">${cells}</div></div></div>`}).join('');
+  bindSeq()}
+function markSeq(){document.querySelectorAll('#seqv .aa').forEach(el=>el.classList.toggle('sel',selRes.has(el.dataset.k)))}
+function seqRange(a,b){
+  const [ca,na]=a.split(':'),[cb,nb]=b.split(':');if(ca!==cb)return [a];
+  const order=chainOrder(ca);const i=order.indexOf(+na),j=order.indexOf(+nb);
+  if(i<0||j<0)return [a];
+  return order.slice(Math.min(i,j),Math.max(i,j)+1).map(n=>ca+':'+n)}
+function bindSeq(){
+  document.querySelectorAll('#seqv .aa').forEach(el=>{
+    el.onmousedown=ev=>{ev.preventDefault();dragStart=el.dataset.k;dragMode=!selRes.has(dragStart);
+      if(boxM!=='residues'){boxM='residues';pepNote='';
+        document.querySelectorAll('#bm .pill').forEach(x=>x.classList.toggle('on',x.dataset.m==='residues'));
+        ['cocrystal','residues','pocket','manual'].forEach(m=>$('bm_'+m).classList.toggle('hide',m!=='residues'));
+        drawV3(boxRes)}
+      applyRange(dragStart,el.dataset.k)};
+    el.onmouseenter=ev=>{if(dragStart)applyRange(dragStart,el.dataset.k)}})}
+function applyRange(a,b){
+  seqRange(a,b).forEach(k=>{dragMode?selRes.add(k):selRes.delete(k)});
+  markSeq();paintSel()}
+window.addEventListener('mouseup',()=>{if(dragStart){dragStart=null;markSeq();paintSel()}});
+
 // ---------- step 4
 function summary(){
   const ok=comps.filter(c=>c.level!=='reject').length;

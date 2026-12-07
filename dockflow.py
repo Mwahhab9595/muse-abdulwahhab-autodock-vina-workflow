@@ -68,12 +68,17 @@ def parse(pdb_txt):
             hets.setdefault(key, []).append(l)
     return prot, hets
 
-def pick_ligand(hets, ligand_id=None):
+def pick_ligand(hets, ligand_id=None, copy=None):
+    """The co-crystal ligand. With no copy given this is the largest group with that code, which is also
+    the rule the box preview uses, so the two can never disagree. copy is "chain:number"."""
     cands = []
     for (res, ch, num), lines in hets.items():
         if res in NOT_LIGAND: continue
         heavy = [x for x in lines if x[76:78].strip() != "H"]
         if ligand_id and res != ligand_id: continue
+        if copy:
+            wc, wn = (str(copy).split(":", 1) + [""])[:2]
+            if ch != wc.strip() or str(num).strip() != wn.strip(): continue
         if len(heavy) >= 6: cands.append(((res, ch, num), heavy))
     if not cands: return None
     cands.sort(key=lambda c: -len(c[1]))
@@ -318,6 +323,7 @@ def main(argv=None):
     ap.add_argument("--library", required=True, help="CSV with columns name,smiles")
     ap.add_argument("--out", default="dock_out")
     ap.add_argument("--ligand-id", help="HET code of co-crystal ligand (default: largest)")
+    ap.add_argument("--ligand-copy", help="which copy of that code, as chain:number (default: the largest)")
     ap.add_argument("--ref-smiles", help="literature reference ligand (when no co-crystal ligand)")
     ap.add_argument("--ref-name", default="reference")
     ap.add_argument("--padding", type=float, default=5.0, help="A added each side of the pocket ligand")
@@ -361,7 +367,7 @@ def main(argv=None):
 
     val = {"target": pid, "protocol_validated": False}
     xtal_mol = None; pocket_lig_xyz = None; ref_mol = None
-    pick = pick_ligand(hets, a.ligand_id)
+    pick = pick_ligand(hets, a.ligand_id, a.ligand_copy)
     if pick:
         (res, ch, num), llines = pick
         pocket_lig_xyz = xyz(llines)

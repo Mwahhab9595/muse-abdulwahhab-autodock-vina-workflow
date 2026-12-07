@@ -180,6 +180,30 @@ def inspect_structure(pdb, pdb_text):
     info["suggestion"] = A.suggest_chains(info, text)
     return info
 
+AA3 = {"ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C", "GLN": "Q", "GLU": "E", "GLY": "G",
+       "HIS": "H", "ILE": "I", "LEU": "L", "LYS": "K", "MET": "M", "PHE": "F", "PRO": "P", "SER": "S",
+       "THR": "T", "TRP": "W", "TYR": "Y", "VAL": "V", "SEC": "U", "PYL": "O", "MSE": "M"}
+
+
+def seq_of(text, keep):
+    """One strip per chain for the sequence viewer: residue number, one-letter code, and whether the
+    residue came from a HETATM record (a non-standard residue such as a modified one)."""
+    seen, order = set(), []
+    for l in text.splitlines():
+        if l.startswith("ENDMDL"): break
+        if len(l) < 27 or l[:6] not in ("ATOM  ", "HETATM"): continue
+        if l[16] not in " A" or l[21] not in keep: continue
+        try: n = int(l[22:26])
+        except Exception: continue
+        k = (l[21], n)
+        if k in seen: continue
+        seen.add(k); order.append((l[21], n, l[17:20].strip(), l.startswith("HETATM")))
+    chains = {}
+    for ch, n, name, het in order:
+        chains.setdefault(ch, []).append({"n": n, "aa": AA3.get(name, "X"), "het": het})
+    return [{"chain": c, "residues": v} for c, v in chains.items()]
+
+
 def filter_chains(text, keep, het=True):
     out = []
     for l in text.splitlines():
@@ -197,33 +221,157 @@ def prot_lines_for(p):
     if not lines: raise ValueError("The selected chains contain no protein atoms")
     return text, lines
 
+WATER_CODES = ("HOH", "WAT", "DOD", "H2O")
+_POCKET_CACHE = {}
+
+
+def _cache_key(p, lines):
+    """A structure and a chain set identify a pocket search. The text hash keeps two different uploaded
+    files apart without hashing the whole file on every switch."""
+    return (str(p.get("pdb") or "").upper(), tuple(sorted(set(p.get("chains") or []))),
+            len(lines), hash(tuple(lines[:40])))
+
+
 def api_pockets(p):
-    import dockflow as D, avw_analysis as A
+    """Pocket detection, computed once per structure and chain set. Every pocket carries the box it would
+    give, so the page can switch pockets without asking the engine again."""
+    import numpy as np, dockflow as D
     text, lines = prot_lines_for(p)
-    return {"pockets": A.pocket_suggestions(lines, D.find_pockets, D.lining_residues)}
+    st = load_settings(); pad = float(p.get("padding") or st["padding"])
+    key = _cache_key(p, lines)
+    if key in _POCKET_CACHE: return _POCKET_CACHE[key]
+    coords = np.array([[float(l[30:38]), float(l[38:46]), float(l[46:54])] for l in lines])
+    raw_pk = D.find_pockets(coords)
+    out = []
+    for i, q in enumerate(raw_pk):
+        pts = q["points"]
+        ext = pts.max(0) - pts.min(0)
+        res = D.lining_residues(lines, pts, 4.5)
+        center, size, raw = D.box_from_points(pts, pad, st["min_box"])
+        step = max(1, int(len(pts) / 240))
+        out.append({"rank": i + 1, "points": int(q["n_points"]),
+                    "volume_A3": int(round(q["n_points"] * 1.5 ** 3)),
+                    "center": [round(float(x), 2) for x in q["center"]],
+                    "extent": [round(float(x), 1) for x in ext],
+                    "residues": res[:40], "n_residues": len(res),
+                    "cloud": [[round(float(x), 2) for x in pts[j]] for j in range(0, len(pts), step)],
+                    "box": {"center": [round(float(x), 2) for x in center],
+                            "size": [round(float(x), 1) for x in size],
+                            "raw": [round(float(x), 1) for x in raw]}})
+    res = {"pockets": out, "max_box": st["max_box"]}
+    _POCKET_CACHE.clear(); _POCKET_CACHE[key] = res
+    return res
+
+
+def _het_groups(text, keep):
+    """(code, chain, residue number) -> the heavy-atom coordinates of that copy."""
+    g = {}
+    for l in text.splitlines():
+        if l.startswith("ENDMDL"): break
+        if l.startswith("HETATM") and l[16] in " A" and l[21] in keep and l[76:78].strip() != "H":
+            g.setdefault((l[17:20].strip(), l[21], l[22:26].strip()), []).append(
+                [float(l[30:38]), float(l[38:46]), float(l[46:54])])
+    return g
+
+
+def _peptide_context(chain, num, resnum_of_chain):
+    """A het group that sits next to the residues of its own chain is part of a peptide there. Returns the
+    contiguous run of residue numbers around it so the box can cover the whole peptide, not one residue."""
+    try: n = int(num)
+    except Exception: return None
+    nums = resnum_of_chain.get(chain) or set()
+    if not nums or not any(abs(m - n) <= 3 for m in nums): return None
+    s = set(nums) | {n}
+    run = [n]
+    k = n - 1
+    while k in s: run.insert(0, k); k -= 1
+    k = n + 1
+    while k in s: run.append(k); k += 1
+    if len(run) < 3 or len(run) > 80: return None
+    return {"chain": chain, "residues": run, "n": len(run)}
+
+
+def api_ligands(p):
+    """Every het group in the chosen chains, grouped by code, with what the box needs per copy. Nothing
+    here knows about a particular protein or ligand code: water and single-atom ions are recognised by
+    composition, and a het group inside a short chain of residues is offered together with that chain."""
+    import numpy as np
+    from scipy.spatial import cKDTree
+    text, _ = prot_lines_for(p)
+    keep = set(p.get("chains") or [])
+    st = load_settings()
+    groups = _het_groups(text, keep)
+    prot, xyz = [], []
+    for l in text.splitlines():
+        if l.startswith("ENDMDL"): break
+        if l.startswith("ATOM") and l[16] in " A" and l[21] in keep:
+            prot.append((l[21], int(l[22:26])))
+            xyz.append([float(l[30:38]), float(l[38:46]), float(l[46:54])])
+    tree = cKDTree(np.array(xyz)) if xyz else None
+    resnum_of_chain = {}
+    for c, n in prot: resnum_of_chain.setdefault(c, set()).add(n)
+    codes = {}
+    for (res, ch, num), pts in groups.items():
+        arr = np.array(pts)
+        copy = {"chain": ch, "num": num, "atoms": len(pts),
+                "center": [round(float(x), 2) for x in arr.mean(0)],
+                "size": [round(float(x), 1) for x in (arr.max(0) - arr.min(0))], "contacts": 0}
+        if tree is not None:
+            touch = set()
+            for q in arr:
+                for j in tree.query_ball_point(q, 4.0): touch.add(prot[j])
+            copy["contacts"] = len(touch)
+        codes.setdefault(res, []).append(copy)
+    out = []
+    for res, copies in codes.items():
+        copies.sort(key=lambda c: -c["atoms"])
+        cen = np.array([c["center"] for c in copies])
+        spread = 0.0
+        if len(copies) > 1:
+            spread = float(np.linalg.norm(cen[:, None, :] - cen[None, :, :], axis=2).max())
+        allpts = np.vstack([np.array(groups[(res, c["chain"], c["num"])]) for c in copies])
+        kind = "water" if res in WATER_CODES else ("ion" if max(c["atoms"] for c in copies) <= 2 else "ligand")
+        out.append({"res": res, "n_copies": len(copies), "atoms": int(sum(c["atoms"] for c in copies)),
+                    "copies": copies, "spread": round(spread, 1),
+                    "agg_size": [round(float(x), 1) for x in (allpts.max(0) - allpts.min(0))],
+                    "kind": kind,
+                    "peptide": _peptide_context(copies[0]["chain"], copies[0]["num"], resnum_of_chain)})
+    order = {"ligand": 0, "ion": 1, "water": 2}
+    out.sort(key=lambda c: (order[c["kind"]], -c["atoms"], c["res"]))
+    return {"codes": out[:80], "max_box": st["max_box"], "padding": st["padding"]}
 
 def api_box(p):
     import numpy as np, dockflow as D
     text, lines = prot_lines_for(p)
     st = load_settings(); pad = float(p.get("padding") or st["padding"])
     m = p.get("method"); note = None
+    used = None
     if m == "cocrystal":
         lig = (p.get("ligand_id") or "").strip(); keep = set(p.get("chains") or [])
-        pts = []
-        for l in text.splitlines():
-            if l.startswith("HETATM") and l[17:20].strip() == lig and l[21] in keep and l[16] in " A" and l[76:78].strip() != "H":
-                pts.append([float(l[30:38]), float(l[38:46]), float(l[46:54])])
-        if not pts: raise ValueError(f"Ligand {lig or '(none)'} was not found in the selected chain(s)")
-        c, s, raw = D.box_from_points(np.array(pts), pad, st["min_box"])
+        cands = [(k, v) for k, v in _het_groups(text, keep).items() if k[0] == lig]
+        if not cands: raise ValueError(f"Ligand {lig or '(none)'} was not found in the selected chain(s)")
+        want = (p.get("ligand_copy") or "").strip()
+        if want:
+            wc, wn = (want.split(":", 1) + [""])[:2]
+            match = [c for c in cands if c[0][1] == wc.strip() and c[0][2] == wn.strip()]
+            if not match:
+                raise ValueError("Copy %s of %s was not found in the selected chain(s)" % (want, lig))
+            pick = match[0]
+        else:
+            # the same rule the engine uses: the copy with the most heavy atoms, never every copy at once
+            pick = max(cands, key=lambda c: len(c[1]))
+        pts = np.array(pick[1])
+        c, s, raw = D.box_from_points(pts, pad, st["min_box"])
+        used = {"chain": pick[0][1], "num": pick[0][2], "copies": len(cands)}
     elif m == "residues":
         pts = D.residue_coords(lines, p.get("residues") or [])
         c, s, raw = D.box_from_points(pts, pad, st["min_box"])
     elif m == "pocket":
-        import avw_analysis as A
-        pk = D.find_pockets(np.array([[float(l[30:38]), float(l[38:46]), float(l[46:54])] for l in lines]))
+        pk = api_pockets(p)["pockets"]
         i = int(p.get("pocket_index") or 1)
-        if i > len(pk): raise ValueError("That pocket does not exist")
-        c, s, raw = D.box_from_points(pk[i - 1]["points"], pad, st["min_box"])
+        if i < 1 or i > len(pk): raise ValueError("That pocket does not exist")
+        b = pk[i - 1]["box"]
+        c = np.array(b["center"]); s = np.array(b["size"]); raw = np.array(b["raw"])
     elif m == "manual":
         try:
             c = np.array([float(x) for x in p["center"]]); s = np.array([float(x) for x in p["size"]]); raw = s
@@ -233,7 +381,8 @@ def api_box(p):
     if (raw > st["max_box"]).any() and m != "manual":
         note = f"This site needs a box of {', '.join(f'{x:.0f}' for x in raw)} A, above the maximum ({st['max_box']:.0f} A). Choose fewer residues or raise the limit in Settings."
     if m == "manual" and (s > 60).any(): raise ValueError("A manual box larger than 60 A is not allowed")
-    return {"center": [round(float(x), 2) for x in c], "size": [round(float(x), 1) for x in s], "note": note}
+    return {"center": [round(float(x), 2) for x in c], "size": [round(float(x), 1) for x in s],
+            "note": note, "copy": used}
 
 # ------------------------------------------------------------------ jobs
 def engine_cmd():
@@ -290,6 +439,8 @@ def start_job(p):
     m = p.get("box_method") or "cocrystal"; boxdesc = ""
     if m == "cocrystal":
         if lig: cmd += ["--ligand-id", lig]
+        cp = (p.get("ligand_copy") or "").strip()
+        if cp: cmd += ["--ligand-copy", cp]
         boxdesc = "co-crystal ligand"
     elif m == "manual":
         c = p.get("box_center"); s = p.get("box_size")
@@ -522,7 +673,9 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/inspect": return self._send(200, inspect_structure(p.get("pdb"), p.get("pdb_text")))
             if u.path == "/api/structure":
                 text, _ = fetch_pdb_text(p.get("pdb"), p.get("pdb_text"))
-                return self._send(200, {"pdb": filter_chains(text, set(p.get("chains") or []), het=True)})
+                keep = set(p.get("chains") or [])
+                return self._send(200, {"pdb": filter_chains(text, keep, het=True), "seq": seq_of(text, keep)})
+            if u.path == "/api/ligands": return self._send(200, api_ligands(p))
             if u.path == "/api/pockets": return self._send(200, api_pockets(p))
             if u.path == "/api/box": return self._send(200, api_box(p))
             if u.path == "/api/settings": return self._send(200, {"settings": save_settings(p)})

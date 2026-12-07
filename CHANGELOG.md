@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.5.0
+Ligands, pockets and residue picking, from his test of 1.4.0.
+
+- The Validate page now lists every ligand it finds in the structure as one chip with its het code and
+  how many copies there are, instead of making you type the code. Waters and ions stay out of the list
+  until "show waters and ions in the list" is ticked. Clicking a chip draws just that ligand in the 3D
+  view and builds the box from it.
+- A ligand that appears many times far apart (a detergent, a lipid, an additive) is marked with "!" and
+  gets a warning plus a row of copy buttons, so you choose which copy to work from. The box note then
+  says which copy it came from, e.g. "Box from copy A 1008 (1 of 8 copies)".
+- The box preview and the docking engine now work from the same copy of the ligand. Before this, the
+  preview could build a box around one copy while Vina docked into another one.
+- Pocket detection no longer freezes the page. The pocket list is worked out once per structure and
+  reused, switching pockets is immediate, and the pocket you pick is drawn in the 3D view (the cavity
+  as a cloud, plus its box) instead of vanishing. Rotating the camera no longer jumps back when a pocket
+  is selected.
+- "Click residues in 3D" now adds and removes residues properly, so a second click extends the
+  selection instead of replacing it.
+- New sequence strip under the 3D view, one row per chain: click a residue to add it or click it again to
+  remove it, drag across a run of residues to take the whole range, and the selection lights up in the
+  strip and in the 3D view as you go. The strip scrolls sideways with residue numbers every 10, and the
+  selection becomes the box when the method is "Click residues in 3D".
+- Peptides: when a het group is really a peptide chain, the page says so and offers "Use the whole
+  peptide" to build the box around the whole chain. Redocking a peptide is not validated by this program,
+  so such a run is labelled UNVALIDATED unless you give a reference SMILES.
+
 ## 1.4.0
 Mouse control for the 3D view, from his request after the 1.3.0 test.
 
