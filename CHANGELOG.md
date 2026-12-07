@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.0
+Customisation, from his request after the 1.2.0 test.
+
+- New "Display" panel above the 3D pose view: protein style (cartoon / sticks / lines / hidden), protein
+  colour (default / by residue type / by chain / one colour), ligand style (sticks / ball-and-stick /
+  spheres / lines), ligand carbon colour, background (dark navy / white / light grey / one colour),
+  residue labels on-off, distance labels on-off, and a surface opacity slider. "Reset to defaults" puts
+  back exactly the look of 1.2.0, which is also what you get the first time.
+- Every Display choice is saved in the program settings and comes back next time. Changing a Display
+  option keeps the camera where it is; nothing is docked again.
+- Light and dark appearance for the whole window (Settings > Appearance, dark by default). The light theme
+  restyles the header, sidebar, cards, tables, notes, buttons, alerts, the Guide and the About text, so
+  nothing is left dark-on-dark or grey-on-white.
+
 ## 1.2.0
 Fixes from the second test on Windows (1.1.0).
 

@@ -88,6 +88,38 @@ table.res tr.sel td{background:#2b3f7a55}table.res tr{cursor:pointer}
 .md table{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0}
 .md table th,.md table td{border-bottom:1px solid var(--line);padding:5px 7px;text-align:left}
 table#itbl tr{cursor:pointer}
+pre{color:#dfe7f7}
+.disp{border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:12px;margin:10px 0}
+.disphead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.dispgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:10px}
+.dispgrid label{margin:0 0 4px;font-size:12px}
+.dispgrid select{width:100%}
+input[type=color]{height:34px;padding:2px 4px}
+input[type=range]{width:100%;padding:0;background:none;border:0}
+html[data-theme="light"]{--bg:#f2f5fb;--card:#ffffff;--card2:#eef2f9;--line:#d2dae8;--tx:#111a2e;--mut:#556180;--ac:#2f5fd0;--ac2:#6b3fd4;--ok:#0f7a56;--bad:#c22c3e;--warn:#8a5a00}
+html[data-theme="light"] body{background:radial-gradient(1200px 600px at 80% -10%,#dbe4ff88,transparent),var(--bg)}
+html[data-theme="light"] header{background:linear-gradient(180deg,#ffffff,#f4f7fd);box-shadow:0 6px 18px #9aa8c433}
+html[data-theme="light"] nav{background:#e9eef7}
+html[data-theme="light"] nav button.on{background:#ffffff}
+html[data-theme="light"] .card h2,html[data-theme="light"] .guide h3,html[data-theme="light"] .md h2,html[data-theme="light"] .md h3{color:#1b2b52}
+html[data-theme="light"] .btn.ghost{background:#ffffff}
+html[data-theme="light"] .pill.on{background:#d9e3ff;border-color:var(--ac)}
+html[data-theme="light"] .sug{background:#eaf0ff;border-color:#9db4f0}
+html[data-theme="light"] table.res tr.sel td{background:#dbe5ff}
+html[data-theme="light"] tr:hover td{background:#eef3fc}
+html[data-theme="light"] .logo{box-shadow:0 6px 16px #5b8cff33}
+html[data-theme="light"] .a-ok{background:#e7f8f1;border-color:#8fd9bd}
+html[data-theme="light"] .a-bad{background:#fdeef0;border-color:#f0a7b0}
+html[data-theme="light"] .a-warn{background:#fff6e2;border-color:#e8c583}
+html[data-theme="light"] .b-run{background:#dbe5ff;color:#22499e}
+html[data-theme="light"] .b-ok{background:#dff5eb;color:#0f7a56}
+html[data-theme="light"] .b-bad{background:#fbe3e6;color:#b32636}
+html[data-theme="light"] .b-warn{background:#fdf0d3;color:#7a5000}
+html[data-theme="light"] .crow.bad{background:#fdeef0}
+html[data-theme="light"] .crow.warn{background:#fff6e2}
+html[data-theme="light"] code{background:#e8edf7}
+html[data-theme="light"] .kv div{background:#eef2f9}
+html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
 </style></head><body>
 <header><div class="logo"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polygon points="26,10 38.5,17.2 38.5,31.6 26,38.8 13.5,31.6 13.5,17.2" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linejoin="round"/><circle cx="26" cy="24.4" r="4.6" fill="#ffffff"/><rect x="34" y="37.5" width="21" height="17.5" rx="3.6" fill="none" stroke="#8ef0c8" stroke-width="2.6" stroke-dasharray="4.5 3"/><circle cx="44.5" cy="46.2" r="3.5" fill="#ffffff"/></svg></div><div><h1>Abdulwahhab Vina Workflow</h1><small>Validated AutoDock Vina docking | runs entirely on your computer | <span id="verlbl"></span></small></div></header>
 <div class="app">
@@ -182,6 +214,21 @@ table#itbl tr{cursor:pointer}
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">Report</h2><a class="btn ghost" id="repdl">Download report (Markdown)</a></div>
   <div class="md" id="rephtml"></div>
  </div>
+ <div class="disp" id="dispbox">
+  <div class="disphead"><b>Display</b><span class="note" style="margin:0">changes the 3D view only; nothing is docked again</span><button class="btn ghost" id="dispreset" type="button" style="margin-left:auto">Reset to defaults</button></div>
+  <div class="dispgrid">
+   <div><label>Protein style</label><select data-d="pstyle"><option value="cartoon">Cartoon</option><option value="sticks">Sticks</option><option value="lines">Lines</option><option value="hidden">Hidden</option></select></div>
+   <div><label>Protein colour</label><select data-d="pcolor"><option value="element">Default (single tone)</option><option value="residue">By residue type</option><option value="chain">By chain</option><option value="single">One colour I pick</option></select></div>
+   <div id="pcolor1wrap"><label>Protein colour</label><input type="color" data-d="pcolor1" value="#93a3c9"></div>
+   <div><label>Ligand style</label><select data-d="lstyle"><option value="sticks">Sticks</option><option value="ball">Ball and stick</option><option value="spheres">Spheres</option><option value="lines">Lines</option></select></div>
+   <div><label>Ligand carbon colour</label><select data-d="lcarbon"><option value="green">Green (default)</option><option value="white">White</option><option value="cyan">Cyan</option><option value="magenta">Magenta</option><option value="yellow">Yellow</option><option value="orange">Orange</option><option value="purple">Purple</option><option value="blue">Blue</option></select></div>
+   <div><label>Background</label><select data-d="bg"><option value="navy">Dark navy (default)</option><option value="white">White</option><option value="grey">Light grey</option><option value="custom">One colour I pick</option></select></div>
+   <div id="bgcolorwrap"><label>Background colour</label><input type="color" data-d="bgcolor" value="#0a0f1e"></div>
+   <div><label>Residue labels</label><select data-d="labels"><option value="on">Shown</option><option value="off">Hidden</option></select></div>
+   <div><label>Distance labels</label><select data-d="distlabels"><option value="on">Shown</option><option value="off">Hidden</option></select></div>
+   <div><label>Surface opacity <span id="opv">100%</span></label><input type="range" min="10" max="100" step="5" data-d="surfopacity" value="100"></div>
+  </div>
+ </div>
  <div class="grid2" style="margin-top:8px">
   <div><h2 id="vt">Select a compound</h2><div class="pillbar" id="poselist"></div><div id="v5" class="viewer"></div><div class="legend" id="leg5"></div>
    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="surf" style="width:auto">pocket surface</label><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="cut" style="width:auto" checked>cut front section</label></div></div>
@@ -232,7 +279,10 @@ table#itbl tr{cursor:pointer}
 </div></section>
 
 <section class="page hide" id="ps"><div class="card">
- <h2>Settings</h2><div class="setgrid" id="setgrid"></div>
+ <h2>Settings</h2>
+ <div style="max-width:340px"><label>Appearance</label><select data-s="theme" id="themesel"><option value="dark">Dark (default)</option><option value="light">Light</option></select>
+ <div class="hint">Dark is the look you already know. Light switches the whole window, the tables and the Guide to a light background.</div></div>
+ <h2 style="margin-top:20px">Docking</h2><div class="setgrid" id="setgrid"></div>
  <div style="margin-top:14px;display:flex;gap:8px"><button class="btn" id="saveset">Save settings</button><button class="btn ghost" id="resetset">Restore defaults</button></div>
  <div id="setmsg" class="note"></div>
  <h2 style="margin-top:22px">Updates</h2><div class="note">The app checks the project release page when you press the button (nothing is installed automatically).</div>
@@ -243,6 +293,9 @@ table#itbl tr{cursor:pointer}
 </main></div>
 <script src="/vendor/3Dmol-min.js"></script>
 <script>
+const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surfopacity:100};
+let DISP=Object.assign({},DISPDEF);
+function applyTheme(t){document.documentElement.dataset.theme=(t==='light')?'light':'dark'}
 const $=id=>document.getElementById(id);let jid=null,timer=null,comps=[],chains=[],cinfo=null,pdbText=null,boxM='cocrystal',selRes=new Set(),boxRes=null,pockIdx=1,curComp=null,curPose=1,poseData=null,recText=null,diagData=null,v1=null,v3=null,v5=null,structCache=null;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const J=async(u,b)=>{const r=await fetch(u,b===undefined?{}:{method:'POST',body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}return {ok:r.ok,j}};
@@ -279,7 +332,7 @@ $('addtxt').onclick=async()=>{const t=$('lib').value;if(!t.trim())return;await p
 $('ex').onclick=async()=>{const t=(await J('/api/example')).j.library;await parse({text:t})};
 $('files').onchange=async e=>{const fs=[];for(const f of e.target.files)fs.push({name:f.name,text:await f.text()});await parse({files:fs});e.target.value=''};
 $('clear').onclick=()=>{comps=[];renderC()};
-function mkViewer(id){const el=$(id);el.innerHTML='';return $3Dmol.createViewer(el,{backgroundColor:'#0a0f1e'})}
+function mkViewer(id,bg){const el=$(id);el.innerHTML='';return $3Dmol.createViewer(el,{backgroundColor:bg||'#0a0f1e'})}
 const $3Dmol=window['$3Dmol']||window['3Dmol'];
 let pdbExample=false;
 function pdbBody(){const b={pdb:$('pdb').value};if(pdbText)b.pdb_text=pdbText;else if(pdbExample&&$('pdb').value.toUpperCase()==='3PTB')b.pdb='example';return b}
@@ -422,9 +475,36 @@ async function openComp(c,p){curComp=c;curPose=p;$('vt').textContent=c;
   $('leg5').innerHTML=legHTML(types);
   draw5(ps.find(x=>x.pose===p))}
 let ligModel=null;
-function draw5(ent){
-  v5=mkViewer('v5');ligModel=null;v5.addModel(recText,'pdb');
-  v5.setStyle({model:0,hetflag:false},{cartoon:{color:'#93a3c9',opacity:.42}});
+const CARBON={green:'greenCarbon',white:'whiteCarbon',cyan:'cyanCarbon',magenta:'magentaCarbon',yellow:'yellowCarbon',orange:'orangeCarbon',purple:'purpleCarbon',blue:'blueCarbon'};
+const BGS={navy:'#0a0f1e',white:'#ffffff',grey:'#eef1f6'};
+const RESCOL={ALA:'#bfe6b0',VAL:'#bfe6b0',LEU:'#bfe6b0',ILE:'#bfe6b0',MET:'#bfe6b0',PHE:'#bfe6b0',TRP:'#bfe6b0',PRO:'#bfe6b0',GLY:'#d8efc9',
+  LYS:'#a9c4f5',ARG:'#a9c4f5',HIS:'#a9c4f5',ASP:'#f5b3b0',GLU:'#f5b3b0',SER:'#d9c2ee',THR:'#d9c2ee',ASN:'#d9c2ee',GLN:'#d9c2ee',TYR:'#d9c2ee',CYS:'#d9c2ee'};
+const CHAINCOL=['#4e79a7','#e15759','#59a14f','#b07aa1','#edc948','#76b7b2','#ff9da7','#9c755f'];
+function bgColor(){return DISP.bg==='custom'?(DISP.bgcolor||'#0a0f1e'):(BGS[DISP.bg]||'#0a0f1e')}
+function chainMap(){const m={};const cs=[...new Set((recText||'').split('\n').filter(l=>l.startsWith('ATOM')).map(l=>l[21]||'A'))];
+  cs.forEach((c,i)=>{m[c]=CHAINCOL[i%CHAINCOL.length]});return m}
+function protColorSpec(){
+  if(DISP.pcolor==='single')return {color:DISP.pcolor1||'#93a3c9'};
+  if(DISP.pcolor==='chain')return {colorscheme:{prop:'chain',map:chainMap()}};
+  if(DISP.pcolor==='residue')return {colorscheme:{prop:'resn',map:RESCOL}};
+  return null}
+function protStyleSpec(){
+  if(DISP.pstyle==='hidden')return null;
+  const c=protColorSpec();
+  if(DISP.pstyle==='sticks')return {stick:Object.assign({radius:.12,colorscheme:'rasmol'},c||{})};
+  if(DISP.pstyle==='lines')return {line:Object.assign({linewidth:1.4,colorscheme:'rasmol'},c||{})};
+  if(c&&c.colorscheme)return {cartoon:Object.assign({opacity:.85},c)};
+  return {cartoon:{color:(c&&c.color)||'#93a3c9',opacity:.42}}}
+function ligStyleSpec(){
+  const cs=CARBON[DISP.lcarbon]||'greenCarbon';
+  if(DISP.lstyle==='ball')return {stick:{radius:.16,colorscheme:cs}};
+  if(DISP.lstyle==='spheres')return {sphere:{scale:.3,colorscheme:cs}};
+  if(DISP.lstyle==='lines')return {line:{linewidth:1.6,colorscheme:cs}};
+  return {stick:{radius:.26,colorscheme:cs}}}
+function draw5(ent,keepView){
+  const view=(keepView&&v5&&v5.getView)?Array.from(v5.getView()):null;
+  v5=mkViewer('v5',bgColor());ligModel=null;v5.addModel(recText,'pdb');
+  const pst=protStyleSpec();if(pst)v5.setStyle({model:0,hetflag:false},pst);
   if(!ent){v5.zoomTo();v5.render();return}
   const m=v5.addModel(ent.pdb,'pdb');ligModel=m;
   if(v5.setViewChangeCallback)v5.setViewChangeCallback(()=>{if($('surf').checked&&$('cut').checked)applyClip(ligModel)});
@@ -433,22 +513,24 @@ function draw5(ent){
   if(its0.length){const seenRes=new Set();
     its0.forEach(i=>{const resi=parseInt(String(i.res).replace(/\D/g,''),10);const k=(i.chain||'')+'|'+resi;
       if(resi&&!seenRes.has(k)){seenRes.add(k);const sel={model:0,resi:resi};if((i.chain||'').trim())sel.chain=i.chain;v5.addStyle(sel,{stick:{radius:.13,colorscheme:'whiteCarbon'}})}});
-  } else v5.setStyle({model:0,...near},{stick:{radius:.08,colorscheme:'whiteCarbon',opacity:.9}});
-  v5.setStyle({model:m},{stick:{radius:.26,colorscheme:'greenCarbon'}});
-  ['N','O','S','P','F','Cl','Br'].forEach(el=>v5.addStyle({model:m,elem:el},{sphere:{scale:.26,colorscheme:'greenCarbon'}}));
+  } else if(DISP.pstyle!=='hidden') v5.setStyle({model:0,...near},{stick:{radius:.08,colorscheme:'whiteCarbon',opacity:.9}});
+  v5.setStyle({model:m},ligStyleSpec());
+  if(DISP.lstyle!=='spheres')['N','O','S','P','F','Cl','Br'].forEach(el=>v5.addStyle({model:m,elem:el},{sphere:{scale:.26,colorscheme:CARBON[DISP.lcarbon]||'greenCarbon'}}));
   const its=(diagData&&diagData.interactions)||[];const seen=new Set();
   its.forEach(i=>{const a=i.lpos,b=i.ppos,col=ICOL[i.type]||'#999';
     v5.addCylinder({start:{x:a[0],y:a[1],z:a[2]},end:{x:b[0],y:b[1],z:b[2]},radius:.065,color:col,dashed:true,fromCap:1,toCap:1});
-    if(i.type==='hbond'||i.type==='ionic')v5.addLabel(i.dist.toFixed(1)+' Å',{position:{x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,z:(a[2]+b[2])/2},fontSize:10,fontColor:'#0b1120',backgroundColor:col,backgroundOpacity:.9,inFront:true});
+    if(DISP.distlabels!=='off'&&(i.type==='hbond'||i.type==='ionic'))v5.addLabel(i.dist.toFixed(1)+' Å',{position:{x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,z:(a[2]+b[2])/2},fontSize:10,fontColor:'#0b1120',backgroundColor:col,backgroundOpacity:.9,inFront:true});
     const k=i.chain+i.res;
-    if(!seen.has(k)){seen.add(k);v5.addLabel(i.res,{position:{x:b[0],y:b[1],z:b[2]},fontSize:10,fontColor:'#ffffff',backgroundColor:'#1b2742',backgroundOpacity:.8,inFront:true})}});
+    if(DISP.labels!=='off'&&!seen.has(k)){seen.add(k);v5.addLabel(i.res,{position:{x:b[0],y:b[1],z:b[2]},fontSize:10,fontColor:'#ffffff',backgroundColor:'#1b2742',backgroundOpacity:.8,inFront:true})}});
+  const op=Math.max(0.1,Math.min(1,(DISP.surfopacity||100)/100));
   if($('surf').checked){
     try{
-      const ps=v5.addSurface($3Dmol.SurfaceType.VDW,{opacity:1.0,color:'#9fb4ff'},{model:0,within:{distance:9,sel:{model:m}}});
-      const done=()=>{v5.zoomTo({model:m});v5.zoom(0.5);applyClip(m);v5.render()};
+      const ps=v5.addSurface($3Dmol.SurfaceType.VDW,{opacity:op,color:'#9fb4ff'},{model:0,within:{distance:9,sel:{model:m}}});
+      const done=()=>{if(view){v5.setView(view)}else{v5.zoomTo({model:m});v5.zoom(0.5)}applyClip(m);v5.render()};
       if(ps&&ps.then)ps.then(done);else setTimeout(done,80);
     }catch(e){console.warn('surface failed',e)}
   }
+  if(view){v5.setView(view);applyClip(m);v5.render();return}
   v5.zoomTo({model:m});v5.zoom(0.9);applyClip(m);v5.render()}
 // The surface is opaque, so without a cut the ligand is hidden inside it. "cut front section" moves the
 // near clipping plane to just in front of the ligand's front-most atom: the near half of the surface is
@@ -468,7 +550,24 @@ function applyClip(lig){
   cx/=at.length;cy/=at.length;cz/=at.length;
   let front=-1e9;at.forEach(a=>{const d=(a.x-cx)*u.x+(a.y-cy)*u.y+(a.z-cz)*u.z;if(d>front)front=d});
   v5.setSlab(-(front+0.8),1000)}
-$('surf').onchange=()=>draw5((poseData[curComp]||[]).find(x=>x.pose===curPose));
+function curEnt(){return (poseData&&poseData[curComp]||[]).find(x=>x.pose===curPose)}
+function dispSync(){
+  document.querySelectorAll('[data-d]').forEach(e=>{const k=e.dataset.d;if(k==='surfopacity')e.value=DISP[k];else e.value=DISP[k]});
+  $('opv').textContent=(DISP.surfopacity||100)+'%';
+  $('pcolor1wrap').classList.toggle('hide',DISP.pcolor!=='single');
+  $('bgcolorwrap').classList.toggle('hide',DISP.bg!=='custom')}
+function saveDisplay(){J('/api/settings',{display:DISP})}
+function dispRedraw(){if(!v5)return;const e=curEnt();if(e)draw5(e,true)}
+document.querySelectorAll('[data-d]').forEach(el=>{
+  const k=el.dataset.d;
+  if(k==='surfopacity'){
+    el.oninput=()=>{$('opv').textContent=el.value+'%'};
+    el.onchange=()=>{DISP[k]=+el.value;saveDisplay();dispRedraw()};
+    return}
+  el.onchange=()=>{DISP[k]=el.value;dispSync();saveDisplay();dispRedraw()};
+});
+$('dispreset').onclick=()=>{DISP=Object.assign({},DISPDEF);dispSync();saveDisplay();dispRedraw()};
+$('surf').onchange=()=>draw5(curEnt());
 $('cut').onchange=()=>{if(!v5)return;applyClip(ligModel);v5.render()};
 function mdInline(s){return esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`(.+?)`/g,'<code>$1</code>')}
 function mdToHtml(md){
@@ -533,12 +632,18 @@ const SL={exhaustiveness:'Exhaustiveness (search effort, 1-128)',num_poses:'Pose
 const SH={exhaustiveness:'Higher = slower, more thorough. 8 is the Vina default; use 32 or more for final runs.'};
 let setLimits={};
 async function loadSettings(){const {j}=await J('/api/settings');setLimits=j.limits;
-  $('setgrid').innerHTML=Object.keys(j.defaults).map(k=>`<div><label>${SL[k]}</label><input data-s="${k}" value="${esc(j.settings[k])}">${SH[k]?`<div class="hint">${SH[k]}</div>`:''}</div>`).join('')}
-$('saveset').onclick=async()=>{const b={};document.querySelectorAll('[data-s]').forEach(i=>b[i.dataset.s]=i.value);const {ok,j}=await J('/api/settings',b);$('setmsg').innerHTML=ok?'<span style="color:var(--ok)">Saved.</span>':'<span style="color:var(--bad)">'+esc(j.error)+'</span>'};
-$('resetset').onclick=async()=>{const {j}=await J('/api/settings');await J('/api/settings',j.defaults);loadSettings();$('setmsg').textContent='Defaults restored.'};
+  const SKIP={display:1,theme:1};
+  if($('themesel'))$('themesel').value=j.settings.theme||'dark';
+  $('setgrid').innerHTML=Object.keys(j.defaults).filter(k=>!SKIP[k]).map(k=>`<div><label>${SL[k]}</label><input data-s="${k}" value="${esc(j.settings[k])}">${SH[k]?`<div class="hint">${SH[k]}</div>`:''}</div>`).join('')}
+$('saveset').onclick=async()=>{const b={};document.querySelectorAll('[data-s]').forEach(i=>b[i.dataset.s]=i.value);const {ok,j}=await J('/api/settings',b);
+  if(ok){applyTheme(b.theme);if(j.settings){DISP=Object.assign({},DISPDEF,j.settings.display||{});dispSync()}}
+  $('setmsg').innerHTML=ok?'<span style="color:var(--ok)">Saved.</span>':'<span style="color:var(--bad)">'+esc(j.error)+'</span>'};
+$('resetset').onclick=async()=>{const {j}=await J('/api/settings');await J('/api/settings',j.defaults);applyTheme('dark');DISP=Object.assign({},DISPDEF);dispSync();loadSettings();$('setmsg').textContent='Defaults restored.'};
 $('upd').onclick=async()=>{$('updres').textContent='Checking...';const {j}=await J('/api/update-check');
   $('updres').innerHTML=j.error?esc(j.error)+` You have version ${esc(j.current)}.`:j.newer?`New version ${esc(j.latest)} available (you have ${esc(j.current)}). <a href="${esc(j.url)}" target="_blank" style="color:var(--ac)">Open release page</a>${j.download?` | <a href="${esc(j.download)}" target="_blank" style="color:var(--ac)">Download</a>`:''}<br><pre>${esc(j.notes||'')}</pre>`:`You have the latest version (${esc(j.current)}).`};
 async function loadAbout(){const {j}=await J('/api/about');
   $('aboutbody').innerHTML=`<p><b>${esc(j.app)}</b> version ${esc(j.version)}<br>Vina: ${esc(j.vina)}<br>Python ${esc(j.python)}; `+Object.entries(j.libs||{}).map(([k,v])=>esc(k)+' '+esc(v)).join(', ')+`</p><pre style="max-height:none">${esc(j.about_md)}</pre>`}
 J('/api/about').then(r=>$('verlbl').textContent='v'+r.j.version);
+J('/api/settings').then(r=>{if(!r.ok)return;const st=r.j.settings||{};
+  DISP=Object.assign({},DISPDEF,st.display||{});applyTheme(st.theme);dispSync()}).catch(()=>{});
 </script></body></html>

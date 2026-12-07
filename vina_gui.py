@@ -17,17 +17,54 @@ PORT = int(os.environ.get("AVW_PORT", "8765"))
 JOBS = {}
 INT_CACHE = {}
 LOCK = threading.Lock()
+DISPLAY_DEFAULTS = {"pstyle": "cartoon", "pcolor": "element", "pcolor1": "#93a3c9",
+                    "lstyle": "sticks", "lcarbon": "green",
+                    "bg": "navy", "bgcolor": "#0a0f1e",
+                    "labels": "on", "distlabels": "on", "surfopacity": 100}
+DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
+                   "pcolor": ("element", "residue", "chain", "single"),
+                   "lstyle": ("sticks", "ball", "spheres", "lines"),
+                   "lcarbon": ("green", "white", "cyan", "magenta", "yellow", "orange", "purple", "blue"),
+                   "bg": ("navy", "white", "grey", "custom"),
+                   "labels": ("on", "off"), "distlabels": ("on", "off")}
+THEMES = ("dark", "light")
 DEFAULTS = {"exhaustiveness": 8, "num_poses": 10, "seed": 42, "cpu": 0, "scoring": "vina", "energy_range": 3.0,
             "min_rmsd": 1.0, "padding": 5.0, "min_box": 20.0, "max_box": 40.0, "rmsd_cutoff": 2.0, "ph": 7.4,
-            "vina_path": ""}
+            "vina_path": "", "theme": "dark", "display": dict(DISPLAY_DEFAULTS)}
 LIMITS = {"exhaustiveness": (1, 128), "num_poses": (1, 20), "seed": (0, 2**31 - 1), "cpu": (0, 256),
           "energy_range": (0.5, 10), "min_rmsd": (0, 5), "padding": (0, 15), "min_box": (10, 60),
           "max_box": (20, 60), "rmsd_cutoff": (0.5, 5), "ph": (4, 10)}
+
+def clean_display(v):
+    """Validate the 3D display settings. Anything unknown or out of range falls back to the default,
+    so an old or hand-edited settings file can never stop the program from starting."""
+    if not isinstance(v, dict): raise ValueError("Display settings must be a set of named values")
+    out = dict(DISPLAY_DEFAULTS)
+    for k, val in v.items():
+        if k not in DISPLAY_DEFAULTS: continue
+        if k in DISPLAY_CHOICES:
+            if val not in DISPLAY_CHOICES[k]:
+                raise ValueError("Display setting '%s' must be one of: %s" % (k, ", ".join(DISPLAY_CHOICES[k])))
+            out[k] = val
+        elif k in ("pcolor1", "bgcolor"):
+            c = str(val).strip().lower()
+            if not re.match(r"^#[0-9a-f]{6}$", c):
+                raise ValueError("Display setting '%s' must be a colour like #93a3c9" % k)
+            out[k] = c
+        elif k == "surfopacity":
+            try: n = int(float(val))
+            except Exception: raise ValueError("Display setting 'surfopacity' must be a number")
+            out[k] = max(10, min(100, n))
+    return out
+
 
 def load_settings():
     s = dict(DEFAULTS)
     try: s.update(json.load(open(SETTINGS_FILE, encoding="utf-8")))
     except Exception: pass
+    try: s["display"] = clean_display(s.get("display") or {})
+    except Exception: s["display"] = dict(DISPLAY_DEFAULTS)
+    if s.get("theme") not in THEMES: s["theme"] = "dark"
     return s
 
 def save_settings(p):
@@ -35,6 +72,12 @@ def save_settings(p):
     for k, d in DEFAULTS.items():
         if k not in p: continue
         v = p[k]
+        if k == "display":
+            s[k] = clean_display(v); continue
+        if k == "theme":
+            t = str(v).strip().lower()
+            if t not in THEMES: raise ValueError("The theme must be dark or light")
+            s[k] = t; continue
         if k in ("scoring",):
             if v not in ("vina", "vinardo"): raise ValueError("Scoring function must be vina or vinardo")
             s[k] = v
