@@ -2,13 +2,17 @@
 <html lang="en" dir="ltr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Abdulwahhab Vina Workflow</title>
+<link rel="icon" href="/icon.png">
 <style>
 
 :root{--bg:#0e1424;--card:#171f36;--card2:#1d2745;--line:#2a3558;--tx:#e8ecf8;--mut:#8f9bc0;--ac:#5b8cff;--ac2:#8b5cf6;--ok:#2ecc9a;--bad:#ff6b7a;--warn:#ffc15a}
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(1200px 600px at 80% -10%,#1b2a5a55,transparent),var(--bg);color:var(--tx);font-family:"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.6}
-header{padding:22px 32px;display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--line)}
-.logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,var(--ac),var(--ac2));display:grid;place-items:center;font-weight:800;font-size:20px}
+html,body{height:100%}
+body{overflow:hidden;display:flex;flex-direction:column}
+header{flex:none;position:relative;z-index:30;padding:14px 26px;display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#131c33,#0e1424f2);box-shadow:0 6px 18px #060a14a6}
+.logo{width:46px;height:46px;border-radius:13px;background:linear-gradient(135deg,var(--ac),var(--ac2));display:grid;place-items:center;flex:none;box-shadow:0 6px 16px #5b8cff45}
+.logo svg{width:36px;height:36px;display:block}
 h1{font-size:20px;margin:0}header small{color:var(--mut);display:block;font-size:12px}
 main{max-width:1180px;margin:24px auto;padding:0 20px;display:grid;grid-template-columns:420px 1fr;gap:20px}
 @media(max-width:900px){main{grid-template-columns:1fr}}
@@ -19,7 +23,7 @@ input,textarea,select{width:100%;background:var(--card2);border:1px solid var(--
 input:focus,textarea:focus{border-color:var(--ac)}
 textarea{min-height:150px;font-family:Consolas,monospace;font-size:12px;direction:ltr;text-align:left}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.btn{border:0;border-radius:12px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer;color:#fff;background:linear-gradient(135deg,var(--ac),var(--ac2))}
+.btn{border:0;border-radius:12px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer;color:#fff;background:linear-gradient(135deg,var(--ac),var(--ac2));text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn.ghost{background:var(--card2);border:1px solid var(--line);color:var(--tx);font-weight:500;padding:7px 12px;font-size:12px}
 .btn.stop{background:var(--bad)}
@@ -51,17 +55,17 @@ tr:hover td{background:var(--card2)}.sc{font-weight:700;color:var(--ok)}
 .crow.warn{background:#ffc15a12}.clist{max-height:640px}
 table.ch td,table.ch th{font-size:12px;position:static!important}table.ch{margin:6px 0}
 
-main{display:block;max-width:none;margin:0;padding:0}
-.app{display:grid;grid-template-columns:230px 1fr;min-height:calc(100vh - 76px)}
+main{display:block;max-width:none;margin:0;padding:0;overflow-y:auto;overflow-x:hidden;min-height:0}
+.app{display:grid;grid-template-columns:230px 1fr;flex:1 1 auto;min-height:0;height:100%}
 @media(max-width:900px){.app{grid-template-columns:1fr}}
-nav{background:#0b1120;border-right:1px solid var(--line);padding:16px 10px}
+nav{background:#0b1120;border-right:1px solid var(--line);padding:16px 10px;overflow-y:auto;min-height:0}
 nav button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;color:var(--mut);padding:10px 12px;border-radius:10px;font:inherit;cursor:pointer;margin-bottom:2px}
 nav button:hover{background:var(--card)}nav button.on{background:var(--card2);color:var(--tx);font-weight:600}
 nav .num{width:24px;height:24px;border-radius:50%;background:var(--line);display:grid;place-items:center;font-size:12px;flex:none}
 nav button.on .num{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff}nav button.done .num{background:var(--ok);color:#06251b}
 nav hr{border:0;border-top:1px solid var(--line);margin:12px 6px}
 .page{padding:22px 26px;max-width:1250px}.page.hide{display:none}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:1100px){.grid2{grid-template-columns:1fr}}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}.grid2>div{min-width:0}@media(max-width:1100px){.grid2{grid-template-columns:1fr}}
 .viewer{width:100%;height:440px;position:relative;border:1px solid var(--line);border-radius:12px;background:#0a0f1e;overflow:hidden}
 .pillbar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .pill{padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card2);cursor:pointer;font-size:12.5px;color:var(--tx)}
@@ -69,15 +73,23 @@ nav hr{border:0;border-top:1px solid var(--line);margin:12px 6px}
 .sug{border:1px solid #5b8cff77;background:#5b8cff18;border-radius:12px;padding:12px;margin:10px 0;font-size:13px}
 .pk{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;background:var(--card2);font-size:12.5px;cursor:pointer}.pk.on{border-color:var(--ac)}
 .tabs{display:flex;gap:6px;margin:10px 0}.tabs .pill{border-radius:8px}
-.svgbox{background:#fff;border-radius:12px;overflow:auto;text-align:center}.svgbox svg{max-width:100%;height:auto}
+.svgbox{background:#fff;border-radius:12px;overflow:auto;text-align:center}.svgbox svg{width:100%;height:auto;display:block}
 code{background:var(--card2);padding:1px 6px;border-radius:5px}
 .guide h3{margin:18px 0 6px;color:#cfd8ff}.guide li{margin:4px 0}.guide p{margin:6px 0}
 .setgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
 .hint{font-size:11.5px;color:var(--mut);margin-top:3px}
 table.res tr.sel td{background:#2b3f7a55}table.res tr{cursor:pointer}
 .err{white-space:pre-wrap}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:6px}
+.legend i{width:16px;height:4px;border-radius:2px;display:inline-block;margin-right:6px;vertical-align:middle}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle}
+.md{font-size:13px}.md h2{font-size:15px;margin:16px 0 6px;color:#cfd8ff}.md h3{font-size:13px;margin:12px 0 4px;color:#cfd8ff}
+.md p{margin:4px 0}.md .li{margin:2px 0 0 6px}
+.md table{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0}
+.md table th,.md table td{border-bottom:1px solid var(--line);padding:5px 7px;text-align:left}
+table#itbl tr{cursor:pointer}
 </style></head><body>
-<header><div class="logo">A</div><div><h1>Abdulwahhab Vina Workflow</h1><small>Validated AutoDock Vina docking | runs entirely on your computer | <span id="verlbl"></span></small></div></header>
+<header><div class="logo"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polygon points="26,10 38.5,17.2 38.5,31.6 26,38.8 13.5,31.6 13.5,17.2" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linejoin="round"/><circle cx="26" cy="24.4" r="4.6" fill="#ffffff"/><rect x="34" y="37.5" width="21" height="17.5" rx="3.6" fill="none" stroke="#8ef0c8" stroke-width="2.6" stroke-dasharray="4.5 3"/><circle cx="44.5" cy="46.2" r="3.5" fill="#ffffff"/></svg></div><div><h1>Abdulwahhab Vina Workflow</h1><small>Validated AutoDock Vina docking | runs entirely on your computer | <span id="verlbl"></span></small></div></header>
 <div class="app">
 <nav>
  <button data-p="p1" class="on"><span class="num">1</span>Protein</button>
@@ -159,10 +171,18 @@ table.res tr.sel td{background:#2b3f7a55}table.res tr{cursor:pointer}
  <div id="resbody" class="hide">
  <div id="valbox"></div><div class="kv" id="kv"></div>
  <div class="scroll" style="max-height:230px"><table id="tbl" class="res"></table></div>
- <div style="margin:12px 0;display:flex;gap:8px;flex-wrap:wrap"><a id="zip"><button class="btn">Download all outputs (ZIP)</button></a>
-  <a id="fcsv"><button class="btn ghost">Table (CSV)</button></a><a id="fpdb"><button class="btn ghost">Best poses (PDB)</button></a><a id="frep"><button class="btn ghost">Report</button></a></div>
+ <div style="margin:12px 0;display:flex;gap:8px;flex-wrap:wrap"><a class="btn" id="zip">Download all outputs (ZIP)</a>
+  <a class="btn ghost" id="fcsv">Table (CSV)</a><a class="btn ghost" id="fpdb">Best poses (PDB)</a><a class="btn ghost" id="frep">Report</a></div>
+ <div id="tabbox" class="hide" style="margin:14px 0">
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">Interactions table</h2><span class="note" id="tabnote"></span><button class="btn ghost" id="tabcsv" type="button">Download CSV</button></div>
+  <div class="scroll" style="max-height:380px;margin-top:8px"><table id="itbl"></table></div>
+ </div>
+ <div id="repbox" class="hide" style="margin:14px 0">
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">Report</h2><a class="btn ghost" id="repdl">Download report (Markdown)</a></div>
+  <div class="md" id="rephtml"></div>
+ </div>
  <div class="grid2" style="margin-top:8px">
-  <div><h2 id="vt">Select a compound</h2><div class="pillbar" id="poselist"></div><div id="v5" class="viewer"></div>
+  <div><h2 id="vt">Select a compound</h2><div class="pillbar" id="poselist"></div><div id="v5" class="viewer"></div><div class="legend" id="leg5"></div>
    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="surf" style="width:auto">pocket surface</label></div></div>
   <div><h2>2D interaction diagram</h2><div class="svgbox" id="d2"><div class="note" style="padding:20px;color:#555">Select a compound.</div></div>
    <div style="margin-top:8px;display:flex;gap:8px"><button class="btn ghost" id="svgdl" type="button">Save diagram (SVG)</button><button class="btn ghost" id="pngdl" type="button">Save diagram (PNG)</button></div>
@@ -365,30 +385,90 @@ async function show(){
   const names={rank:'Rank',compound:'Compound',vina:'Vina (kcal/mol)',score:'Composite',le:'LE',key_recovery:'Key-res.',polar_contacts:'Polar',clashes:'Clashes'};
   $('tbl').innerHTML=r.ranked.length?'<tr>'+cols.map(c=>`<th>${names[c]}</th>`).join('')+'</tr>'+r.ranked.map(x=>'<tr data-c="'+esc(x.compound)+'" data-p="'+x.pose+'">'+cols.map(c=>`<td class="${c=='vina'?'sc':''}">${esc(x[c]??'')}</td>`).join('')+'</tr>').join(''):'';
   document.querySelectorAll('#tbl tr[data-c]').forEach(tr=>tr.onclick=()=>{document.querySelectorAll('#tbl tr').forEach(x=>x.classList.remove('sel'));tr.classList.add('sel');openComp(tr.dataset.c,+tr.dataset.p)});
-  $('zip').href='/api/zip?id='+jid;$('fcsv').href='/api/file?id='+jid+'&name=ranked.csv';$('fpdb').href='/api/file?id='+jid+'&name=best_poses.pdb';$('frep').href='/api/file?id='+jid+'&name=report.md';
+  intData=null;$('tabbox').classList.add('hide');$('repbox').classList.add('hide');
+  $('zip').href='/api/zip?id='+jid;$('fcsv').href='/api/file?id='+jid+'&name=ranked.csv';$('fpdb').href='/api/file?id='+jid+'&name=best_poses.pdb';$('frep').href='/api/report?id='+jid;
   poseData=(await J('/api/poses?id='+jid)).j;recText=await (await fetch('/api/receptor?id='+jid)).text();
   if(r.ranked.length){const f=document.querySelector('#tbl tr[data-c]');if(f)f.click()}
 }
+const ICOL={hbond:'#ffd34d',hydrophobic:'#ff9a3c',pi:'#b57bff',ionic:'#ff5d5d'};
+const ILAB={hbond:'Hydrogen bond',hydrophobic:'Hydrophobic',pi:'Pi stacking',ionic:'Ionic / salt bridge'};
+let intData=null;
+function legHTML(types){
+  const chips=types.map(t=>`<span><i style="background:${ICOL[t]||'#999'}"></i>${ILAB[t]||t}</span>`).join('');
+  return chips+'<span><i style="background:#93a3c9"></i>Pocket residues (thin sticks)</span><span><i style="background:#e8ecf8"></i>Ligand (thick sticks)</span>'}
 async function openComp(c,p){curComp=c;curPose=p;$('vt').textContent=c;
   const ps=poseData[c]||[];$('poselist').innerHTML=ps.map(x=>`<span class="pill ${x.pose===curPose?'on':''}" data-p="${x.pose}">Pose ${x.pose} | ${x.vina.toFixed(2)}</span>`).join('');
   document.querySelectorAll('#poselist .pill').forEach(e=>e.onclick=()=>openComp(c,+e.dataset.p));
   const {ok,j}=await J(`/api/diagram?id=${jid}&compound=${encodeURIComponent(c)}&pose=${p}`);
   if(ok){diagData=j;$('d2').innerHTML=j.svg;const n={};j.interactions.forEach(i=>n[i.type]=(n[i.type]||0)+1);
-   $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+k).join(', ')||'no interactions')+'. Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.'}
-  else $('d2').innerHTML='<div class="note" style="padding:20px;color:#555">'+esc(j.error||'')+'</div>';
+   $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale circles are the other pocket residues (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.'}
+  else {diagData=null;$('d2').innerHTML='<div class="note" style="padding:20px;color:#555">'+esc(j.error||'')+'</div>'}
+  const types=diagData?[...new Set(diagData.interactions.map(i=>i.type))].sort((a,b)=>Object.keys(ICOL).indexOf(a)-Object.keys(ICOL).indexOf(b)):[];
+  $('leg5').innerHTML=legHTML(types);
   draw5(ps.find(x=>x.pose===p))}
 function draw5(ent){
-  v5=mkViewer('v5');v5.addModel(recText,'pdb');v5.setStyle({},{cartoon:{color:'#9aa4bf',opacity:.3}});
-  if(!ent){v5.render();return}
-  const m=v5.addModel(ent.pdb,'pdb');v5.setStyle({model:m},{stick:{radius:.17,colorscheme:'greenCarbon'}});
-  const near={within:{distance:4.5,sel:{model:m}}};
-  v5.addStyle({model:0,byres:true,...near},{stick:{radius:.07,colorscheme:'whiteCarbon'}});
-  if(diagData)diagData.interactions.filter(i=>i.type==='hbond').forEach(i=>{const a=i.lpos,b=i.ppos;
-   v5.addCylinder({start:{x:a[0],y:a[1],z:a[2]},end:{x:b[0],y:b[1],z:b[2]},radius:.05,color:'yellow',dashed:true,fromCap:1,toCap:1});
-   v5.addLabel(i.dist.toFixed(1),{position:{x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,z:(a[2]+b[2])/2},backgroundOpacity:.5,fontSize:11,fontColor:'#ffe36b',backgroundColor:'#000'})});
-  if($('surf').checked)v5.addSurface($3Dmol.SurfaceType.VDW,{opacity:.25,color:'#cfd8ff'},{model:0,...near},{model:m});
-  v5.zoomTo({model:m});v5.zoom(.55);v5.render()}
+  v5=mkViewer('v5');v5.addModel(recText,'pdb');
+  v5.setStyle({model:0,hetflag:false},{cartoon:{color:'#93a3c9',opacity:.42}});
+  if(!ent){v5.zoomTo();v5.render();return}
+  const m=v5.addModel(ent.pdb,'pdb');
+  const near={within:{distance:4.2,sel:{model:m}}};
+  const its0=(diagData&&diagData.interactions)||[];
+  if(its0.length){const seenRes=new Set();
+    its0.forEach(i=>{const resi=parseInt(String(i.res).replace(/\D/g,''),10);const k=(i.chain||'')+'|'+resi;
+      if(resi&&!seenRes.has(k)){seenRes.add(k);const sel={model:0,resi:resi};if((i.chain||'').trim())sel.chain=i.chain;v5.addStyle(sel,{stick:{radius:.13,colorscheme:'whiteCarbon'}})}});
+  } else v5.setStyle({model:0,...near},{stick:{radius:.08,colorscheme:'whiteCarbon',opacity:.9}});
+  v5.setStyle({model:m},{stick:{radius:.26,colorscheme:'greenCarbon'}});
+  ['N','O','S','P','F','Cl','Br'].forEach(el=>v5.addStyle({model:m,elem:el},{sphere:{scale:.26,colorscheme:'greenCarbon'}}));
+  const its=(diagData&&diagData.interactions)||[];const seen=new Set();
+  its.forEach(i=>{const a=i.lpos,b=i.ppos,col=ICOL[i.type]||'#999';
+    v5.addCylinder({start:{x:a[0],y:a[1],z:a[2]},end:{x:b[0],y:b[1],z:b[2]},radius:.065,color:col,dashed:true,fromCap:1,toCap:1});
+    if(i.type==='hbond'||i.type==='ionic')v5.addLabel(i.dist.toFixed(1)+' Å',{position:{x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,z:(a[2]+b[2])/2},fontSize:10,fontColor:'#0b1120',backgroundColor:col,backgroundOpacity:.9,inFront:true});
+    const k=i.chain+i.res;
+    if(!seen.has(k)){seen.add(k);v5.addLabel(i.res,{position:{x:b[0],y:b[1],z:b[2]},fontSize:10,fontColor:'#ffffff',backgroundColor:'#1b2742',backgroundOpacity:.8,inFront:true})}});
+  if($('surf').checked){
+    try{
+      const ps=v5.addSurface($3Dmol.SurfaceType.VDW,{opacity:.55,color:'#9fb4ff'},{model:0,within:{distance:9,sel:{model:m}}});
+      const done=()=>{v5.zoomTo({model:m});v5.zoom(0.75);v5.render()};
+      if(ps&&ps.then)ps.then(done);else setTimeout(done,60);
+    }catch(e){console.warn('surface failed',e)}
+  }
+  v5.zoomTo({model:m});v5.zoom(0.9);v5.render()}
 $('surf').onchange=()=>draw5((poseData[curComp]||[]).find(x=>x.pose===curPose));
+function mdInline(s){return esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`(.+?)`/g,'<code>$1</code>')}
+function mdToHtml(md){
+  const out=[];let tbl=[];
+  const flush=()=>{if(!tbl.length)return;const rows=tbl.filter(l=>!/^\|[\s:|-]+\|$/.test(l)).map(l=>l.replace(/^\||\|$/g,'').split('|').map(c=>c.trim()));
+    if(rows.length)out.push('<table><tr>'+rows[0].map(c=>'<th>'+mdInline(c)+'</th>').join('')+'</tr>'+rows.slice(1).map(r=>'<tr>'+r.map(c=>'<td>'+mdInline(c)+'</td>').join('')+'</tr>').join('')+'</table>');tbl=[]};
+  for(const raw of String(md).split('\n')){const l=raw.replace(/\s+$/,'');
+    if(/^\|/.test(l)){tbl.push(l);continue}
+    flush();
+    if(!l.trim())continue;
+    if(/^#{1,6}\s/.test(l)){const n=Math.min(l.match(/^#+/)[0].length+1,6);out.push('<h'+n+'>'+mdInline(l.replace(/^#+\s*/,''))+'</h'+n+'>')}
+    else if(/^\s*[-*]\s/.test(l))out.push('<div class="li">&#8226; '+mdInline(l.replace(/^\s*[-*]\s*/,''))+'</div>');
+    else out.push('<p>'+mdInline(l)+'</p>')}
+  flush();return out.join('')}
+async function showTable(){
+  $('tabbox').classList.remove('hide');$('repbox').classList.add('hide');
+  if(!intData){const {ok,j}=await J('/api/interactions?id='+jid);if(!ok){$('tabnote').textContent=j.error||'Could not build the table';return}intData=j}
+  const rows=intData.rows||[];
+  $('tabnote').textContent=rows.length?`${rows.length} contacts in ${(intData.compounds||[]).length} compound(s), sorted by compound, then bond type, then residue number. Click a row to open that pose.`:'No interactions were detected in these poses.';
+  $('itbl').innerHTML='<tr><th>Compound</th><th>Residue</th><th>Chain</th><th>Bond type</th><th>Distance (Å)</th><th>Ligand atom</th><th>Pose</th></tr>'+
+    rows.map(r=>`<tr data-c="${esc(r.compound)}" data-p="${r.pose}"><td>${esc(r.compound)}</td><td>${esc(r.residue)}</td><td>${esc(r.chain||'-')}</td><td><span class="dot" style="background:${ICOL[r.type]||'#999'}"></span>${esc(r.type_label)}</td><td>${Number(r.distance).toFixed(2)}</td><td>${r.ligand_atom}</td><td>${r.pose}</td></tr>`).join('');
+  document.querySelectorAll('#itbl tr[data-c]').forEach(tr=>tr.onclick=()=>openComp(tr.dataset.c,+tr.dataset.p));
+  $('tabbox').scrollIntoView({behavior:'smooth',block:'start'})}
+function tableCSV(){if(!intData)return;
+  const rows=[['compound','pose','residue','chain','bond_type','distance_A','ligand_atom']].concat((intData.rows||[]).map(r=>[r.compound,r.pose,r.residue,r.chain,r.type_label,r.distance,r.ligand_atom]));
+  const csv=rows.map(r=>r.map(v=>{const s=String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\n');
+  dl('interactions.csv',new Blob([csv],{type:'text/csv;charset=utf-8'}))}
+async function showReport(){
+  $('repbox').classList.remove('hide');$('tabbox').classList.add('hide');
+  $('repdl').href='/api/report?id='+jid;
+  const t=await (await fetch('/api/report?id='+jid)).text();
+  $('rephtml').innerHTML=mdToHtml(t||'No report for this run.');
+  $('repbox').scrollIntoView({behavior:'smooth',block:'start'})}
+$('fcsv').onclick=e=>{e.preventDefault();showTable()};
+$('frep').onclick=e=>{e.preventDefault();showReport()};
+$('tabcsv').onclick=tableCSV;
 function dl(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
 $('png3d').onclick=()=>{if(!v5)return;fetch(v5.pngURI()).then(r=>r.blob()).then(b=>dl((curComp||'pose')+'_3D.png',b))};
 $('posepdb').onclick=()=>{const e=(poseData[curComp]||[]).find(x=>x.pose===curPose);if(e)dl(curComp+'_pose'+curPose+'.pdb',new Blob([e.pdb]))};

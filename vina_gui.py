@@ -15,6 +15,7 @@ RUNS = os.path.join(DATA, "runs")
 SETTINGS_FILE = os.path.join(DATA, "settings.json")
 PORT = int(os.environ.get("AVW_PORT", "8765"))
 JOBS = {}
+INT_CACHE = {}
 LOCK = threading.Lock()
 DEFAULTS = {"exhaustiveness": 8, "num_poses": 10, "seed": 42, "cpu": 0, "scoring": "vina", "energy_range": 3.0,
             "min_rmsd": 1.0, "padding": 5.0, "min_box": 20.0, "max_box": 40.0, "rmsd_cutoff": 2.0, "ph": 7.4,
@@ -320,6 +321,44 @@ def diagram(jid, comp, pose):
     svg, inter = A.diagram_svg(mol, prot, f"{comp}, pose {pose}  (Vina {ent['vina']:.2f} kcal/mol)")
     return {"svg": svg, "interactions": inter}
 
+def interactions_table(jid):
+    """Interaction rows for every compound in a run (best pose per compound), sorted by
+    compound, then bond type, then residue number. Used by the Results > Table view."""
+    from rdkit import Chem
+    import avw_analysis as A
+    j = JOBS.get(jid)
+    if not j: return None
+    if jid in INT_CACHE: return INT_CACHE[jid]
+    store = json.loads(rd(j, "poses.json") or "{}")
+    ranked = list(csv.DictReader(io.StringIO(rd(j, "ranked.csv") or "")))
+    prot = [l for l in (rd(j, "receptor_used.pdb") or "").splitlines() if l.startswith("ATOM")]
+    chosen = {}
+    for r in ranked:
+        try: chosen[r["compound"]] = int(float(r["pose"]))
+        except Exception: pass
+    order = {k: i for i, k in enumerate(A.COLORS)}
+    rows = []
+    for comp in sorted(store):
+        poses = store[comp]
+        if not poses: continue
+        pose = chosen.get(comp, poses[0]["pose"])
+        ent = next((x for x in poses if x["pose"] == pose), poses[0])
+        mol = Chem.MolFromMolBlock(ent.get("mol") or "")
+        if mol is None: continue
+        for it in A.detect_interactions(mol, prot):
+            rows.append({"compound": comp, "pose": pose, "residue": it["res"], "resname": it["resname"],
+                         "chain": (it["chain"] or "").strip(), "type": it["type"],
+                         "type_label": A.LABELS.get(it["type"], it["type"]),
+                         "distance": it["dist"], "ligand_atom": it["lig_atom"]})
+    def resnum(x):
+        d = re.sub(r"\D", "", x["residue"])
+        return int(d) if d else 0
+    rows.sort(key=lambda x: (x["compound"], order.get(x["type"], 99), resnum(x)))
+    out = {"rows": rows, "count": len(rows), "compounds": sorted(store),
+           "legend": [{"type": k, "label": v, "color": A.COLORS[k]} for k, v in A.LABELS.items()]}
+    INT_CACHE[jid] = out
+    return out
+
 def make_zip(jid):
     j = JOBS[jid]; buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -386,6 +425,14 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/receptor" and jid in JOBS: return self._send(200, rd(JOBS[jid], "receptor_used.pdb") or "", "text/plain")
             if u.path == "/api/diagram" and jid in JOBS:
                 return self._send(200, diagram(jid, (q.get("compound") or [""])[0], int((q.get("pose") or ["1"])[0])))
+            if u.path == "/api/interactions" and jid in JOBS:
+                t = interactions_table(jid)
+                return self._send(200 if t else 404, t or {"error": "not found"})
+            if u.path == "/api/report" and jid in JOBS:
+                return self._send(200, rd(JOBS[jid], "report.md") or "", "text/plain; charset=utf-8")
+            if u.path in ("/icon.png", "/favicon.ico"):
+                f = os.path.join(HERE, "assets", "icon.png")
+                if os.path.isfile(f): return self._send(200, open(f, "rb").read(), "image/png")
             if u.path == "/api/zip" and jid in JOBS:
                 return self._send(200, make_zip(jid), "application/zip", {"Content-Disposition": f'attachment; filename="AVW_{jid}.zip"'})
             if u.path == "/api/file" and jid in JOBS:

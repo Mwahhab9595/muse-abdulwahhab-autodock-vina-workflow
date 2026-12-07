@@ -19,7 +19,14 @@ if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
     try: dockflow.main(["--pdb", pdb, "--ligand-id", "BEN", "--library", lib, "--out", out, "--exhaustiveness", "8"])
     except SystemExit as e: print("engine exit:", e)
     v = json.load(open(os.path.join(out, "validation.json")))
-    print("SELFTEST", "PASS" if v.get("protocol_validated") else "FAIL", "rmsd", v.get("redock_top_rmsd"), "vina", v.get("redock_top_score"))
+    msg = "SELFTEST %s rmsd %s vina %s" % ("PASS" if v.get("protocol_validated") else "FAIL",
+                                           v.get("redock_top_rmsd"), v.get("redock_top_score"))
+    print(msg, flush=True)
+    try:   # the build reads this file, so a windowed build still reports a real result
+        with open(os.environ.get("AVW_SELFTEST_OUT", "selftest_result.txt"), "a", encoding="utf-8") as f:
+            f.write(msg + "\n")
+    except Exception as e:
+        print("could not write the selftest result file:", e, flush=True)
     sys.exit(0 if v.get("protocol_validated") else 1)
 import threading, webbrowser, os, time
 import vina_gui

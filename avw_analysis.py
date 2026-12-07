@@ -130,64 +130,105 @@ def _rescolor(rn):
     if rn in NEG: return "#f5b3b0"
     return "#d9c2ee"
 
+def pocket_residues(mol, prot_lines, cutoff=5.5):
+    """Protein residues with at least one atom within `cutoff` A of the ligand (the pocket).
+    Returns [{chain, res, resname, min_dist}] sorted by distance."""
+    pos = mol.GetConformer().GetPositions()
+    P = np.array([_xyz(l) for l in prot_lines]); tree = cKDTree(P)
+    best = {}
+    for i in range(len(pos)):
+        for j in tree.query_ball_point(pos[i], cutoff):
+            l = prot_lines[j]
+            k = (l[21], l[22:26].strip(), l[17:20])
+            d = float(np.linalg.norm(P[j] - pos[i]))
+            if k not in best or d < best[k]:
+                best[k] = d
+    return [{"chain": k[0], "res": k[1], "resname": k[2], "min_dist": round(best[k], 2)}
+            for k in sorted(best, key=lambda k: best[k])]
+
+
+def _spread(angs, minsep):
+    """Push ring labels apart so they do not overlap, keeping their order."""
+    n = len(angs)
+    if n <= 1:
+        return list(angs)
+    a = list(angs); mean0 = sum(a) / n
+    for k in range(1, n):
+        if a[k] - a[k - 1] < minsep:
+            a[k] = a[k - 1] + minsep
+    if a[-1] - a[0] > 2 * math.pi - minsep:
+        a = [a[0] + k * 2 * math.pi / n for k in range(n)]
+    shift = mean0 - sum(a) / n
+    return [x + shift for x in a]
+
+
+def _res_label(resname, resnum, chain):
+    lab = resname.capitalize() + resnum
+    return lab + (":" + chain if chain.strip() else "")
+
+
 def diagram_svg(mol, prot_lines, title=""):
     from rdkit import Chem
     from rdkit.Chem import AllChem
     from rdkit.Chem.Draw import rdMolDraw2D
     inter = detect_interactions(mol, prot_lines)
+    pocket = pocket_residues(mol, prot_lines, 5.5)
     m2 = Chem.Mol(mol); m2.RemoveAllConformers(); AllChem.Compute2DCoords(m2)
-    W, H = 900, 760
+    W, H = 1000, 840
     d = rdMolDraw2D.MolDraw2DSVG(W, H)
-    d.drawOptions().padding = 0.32; d.drawOptions().addAtomIndices = False
+    d.drawOptions().padding = 0.26; d.drawOptions().addAtomIndices = False
     d.DrawMolecule(m2); d.FinishDrawing()
     svg = d.GetDrawingText()
     px = {i: d.GetDrawCoords(i) for i in range(m2.GetNumAtoms())}
-    cen = np.array([np.mean([px[i].x for i in px]), np.mean([px[i].y for i in px])])
-    # group interactions by residue
+    cx0 = float(np.mean([px[i].x for i in px])); cy0 = float(np.mean([px[i].y for i in px]))
     byres = {}
-    for it in inter: byres.setdefault((it["chain"], it["res"]), []).append(it)
+    for it in inter:
+        byres.setdefault((it["chain"], it["res"]), []).append(it)
+    # ---- inner ring: residues with a detected interaction
     items = []
     for (ch, rs), its in byres.items():
-        pts = np.array([[px[i["lig_atom"]].x, px[i["lig_atom"]].y] for i in its]).mean(0)
-        v = pts - cen; ang = math.atan2(v[1], v[0]) if np.linalg.norm(v) > 1e-6 else 0.0
-        items.append([ang, ch, rs, its])
+        p = np.array([[px[i["lig_atom"]].x, px[i["lig_atom"]].y] for i in its]).mean(0)
+        v = p - np.array([cx0, cy0])
+        items.append([math.atan2(v[1], v[0]) if np.linalg.norm(v) > 1e-6 else 0.0, ch, rs, its])
     items.sort(key=lambda t: t[0])
-    n = len(items); R = np.array([W * 0.40, H * 0.40])
-    angs = [t[0] for t in items]
-    minsep = min(0.62, 2 * math.pi / max(n, 1))
-    if n > 1:
-        mean0 = sum(angs) / n
-        for k in range(1, n):
-            if angs[k] - angs[k - 1] < minsep: angs[k] = angs[k - 1] + minsep
-        if angs[-1] - angs[0] > 2 * math.pi - minsep:       # too crowded: spread evenly
-            angs = [angs[0] + k * 2 * math.pi / n for k in range(n)]
-        shift = mean0 - sum(angs) / n
-        angs = [a + shift for a in angs]
-    extra = []
+    angs = _spread([t[0] for t in items], min(0.62, 2 * math.pi / max(len(items), 1)))
+    R1 = (W * 0.285, H * 0.285)
+    body = []
     for k, (a0, ch, rs, its) in enumerate(items):
-        a = angs[k]; cx = W / 2 + R[0] * math.cos(a); cy = H / 2 + R[1] * math.sin(a)
+        a = angs[k]; cx = W / 2 + R1[0] * math.cos(a); cy = H / 2 + R1[1] * math.sin(a)
         kinds = sorted({i["type"] for i in its}, key=lambda t: list(COLORS).index(t))
-        rn = its[0]["resname"]; label = rn.capitalize() + rs[len(rn):] + (f":{ch}" if ch.strip() else "")
+        rn = its[0]["resname"]; label = _res_label(rn, rs[len(rn):], ch)
         for ki, kind in enumerate(kinds):
             ii = [i for i in its if i["type"] == kind]; best = min(ii, key=lambda i: i["dist"])
             p = px[best["lig_atom"]]
             vx, vy = cx - p.x, cy - p.y; ln = math.hypot(vx, vy) or 1.0
-            ox, oy = -vy / ln * 3.5 * (ki - (len(kinds) - 1) / 2), vx / ln * 3.5 * (ki - (len(kinds) - 1) / 2)
+            ox = -vy / ln * 3.5 * (ki - (len(kinds) - 1) / 2); oy = vx / ln * 3.5 * (ki - (len(kinds) - 1) / 2)
             dash = ' stroke-dasharray="6,4"' if kind in ("hbond", "pi") else ' stroke-dasharray="2,3"' if kind == "hydrophobic" else ""
-            extra.append(f'<line x1="{p.x+ox:.1f}" y1="{p.y+oy:.1f}" x2="{cx+ox:.1f}" y2="{cy+oy:.1f}" stroke="{COLORS[kind]}" stroke-width="2.2"{dash} opacity="0.9"/>')
-            if kind == "hbond":
+            body.append(f'<line x1="{p.x+ox:.1f}" y1="{p.y+oy:.1f}" x2="{cx+ox:.1f}" y2="{cy+oy:.1f}" stroke="{COLORS[kind]}" stroke-width="2.2"{dash} opacity="0.9"/>')
+            if kind in ("hbond", "ionic"):
                 mx, my = (p.x + cx) / 2, (p.y + cy) / 2
-                extra.append(f'<text x="{mx:.1f}" y="{my-3:.1f}" font-size="11" fill="{COLORS[kind]}" text-anchor="middle" font-family="Arial">{best["dist"]:.1f}</text>')
-        extra.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="31" fill="{_rescolor(rn)}" stroke="#555" stroke-width="1.2"/>')
-        extra.append(f'<text x="{cx:.1f}" y="{cy+4:.1f}" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#222" font-family="Arial">{label}</text>')
-    # legend
-    leg = []
-    y0 = 24
-    leg.append(f'<text x="14" y="{y0}" font-size="14" font-weight="bold" font-family="Arial" fill="#222">{title}</text>')
+                body.append(f'<text x="{mx:.1f}" y="{my-3:.1f}" font-size="11" fill="{COLORS[kind]}" text-anchor="middle" font-family="Arial">{best["dist"]:.1f}</text>')
+        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="31" fill="{_rescolor(rn)}" stroke="#555" stroke-width="1.2"/>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+4:.1f}" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#222" font-family="Arial">{label}</text>')
+    # ---- outer ring: the rest of the pocket (no interaction detected)
+    have = set(byres)
+    rest = [r for r in pocket if (r["chain"], r["resname"] + r["res"]) not in have]
+    n2 = len(rest)
+    R2 = (W * 0.435, H * 0.435)
+    for i, r in enumerate(rest):
+        a = -math.pi / 2 + 2 * math.pi * i / max(n2, 1)
+        cx = W / 2 + R2[0] * math.cos(a); cy = H / 2 + R2[1] * math.sin(a)
+        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="18" fill="{_rescolor(r["resname"])}" fill-opacity="0.45" stroke="#8d97ab" stroke-width="0.9" stroke-dasharray="3,2"/>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+3.4:.1f}" font-size="9.5" text-anchor="middle" fill="#3a3f4b" font-family="Arial">{_res_label(r["resname"], r["res"], r["chain"])}</text>')
+    # ---- legend
+    leg = [f'<text x="14" y="24" font-size="14" font-weight="bold" font-family="Arial" fill="#222">{title}</text>']
     present = [k for k in COLORS if any(i["type"] == k for i in inter)]
-    for q, k in enumerate(present):
-        yy = H - 18 - 20 * (len(present) - 1 - q)
-        leg.append(f'<line x1="14" y1="{yy-4}" x2="48" y2="{yy-4}" stroke="{COLORS[k]}" stroke-width="2.4"/><text x="56" y="{yy}" font-size="12" font-family="Arial" fill="#222">{LABELS[k]}</text>')
-    body = "".join(extra + leg)
-    svg = svg.replace("</svg>", body + "</svg>")
+    rows = [("line", k) for k in present] + ([("dash", "pocket")] if rest else [])
+    for q, (kind, k) in enumerate(rows):
+        yy = H - 18 - 19 * (len(rows) - 1 - q)
+        if kind == "line":
+            leg.append(f'<line x1="14" y1="{yy-4}" x2="48" y2="{yy-4}" stroke="{COLORS[k]}" stroke-width="2.4"/><text x="56" y="{yy}" font-size="12" font-family="Arial" fill="#222">{LABELS[k]}</text>')
+        else:
+            leg.append(f'<circle cx="31" cy="{yy-4}" r="8" fill="#dfe4ee" stroke="#8d97ab" stroke-dasharray="3,2"/><text x="56" y="{yy}" font-size="12" font-family="Arial" fill="#222">Other pocket residue (within 5.5 A, no interaction detected)</text>')
+    svg = svg.replace("</svg>", "".join(body + leg) + "</svg>")
     return svg, inter
