@@ -64,11 +64,12 @@ nav button:hover{background:var(--card)}nav button.on{background:var(--card2);co
 nav .num{width:24px;height:24px;border-radius:50%;background:var(--line);display:grid;place-items:center;font-size:12px;flex:none}
 nav button.on .num{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff}nav button.done .num{background:var(--ok);color:#06251b}
 nav hr{border:0;border-top:1px solid var(--line);margin:12px 6px}
-.page{padding:22px 26px;max-width:1250px}.page.hide{display:none}
+.page{padding:22px 26px;max-width:1820px}.page.hide{display:none}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}.grid2>div{min-width:0}@media(max-width:1100px){.grid2{grid-template-columns:1fr}}
 .viewer{width:100%;height:440px;position:relative;border:1px solid var(--line);border-radius:12px;background:#0a0f1e;overflow:hidden}
 .pillbar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
-.pillbar.wide{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 2px;max-width:100%}
+.pillbar.wide{display:flex;flex-wrap:nowrap;gap:8px;margin:10px 0 2px;max-width:100%;overflow-x:auto;overflow-y:hidden;padding-bottom:4px}
+.pillbar.wide .pill{flex:0 0 auto}
 .entries{border:1px solid var(--line);background:var(--card2);border-radius:10px;margin:10px 0 0;padding:8px}
 .ehead{font-size:11.5px;color:var(--mut);margin-bottom:6px}
 .elist{max-height:132px;overflow:auto;display:flex;flex-direction:column;gap:2px}
@@ -100,6 +101,7 @@ code{background:var(--card2);padding:1px 6px;border-radius:5px}
 table.res tr.sel td{background:#2b3f7a55}table.res tr{cursor:pointer}
 .err{white-space:pre-wrap}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:6px}
+.clipbadge{position:absolute;left:10px;bottom:10px;background:rgba(10,15,30,.72);color:#dbe4ff;font-size:11.5px;padding:3px 8px;border-radius:6px;pointer-events:none;border:1px solid rgba(150,175,255,.35)}
 .legend i{width:16px;height:4px;border-radius:2px;display:inline-block;margin-right:6px;vertical-align:middle}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle}
 .md{font-size:13px}.md h2{font-size:15px;margin:16px 0 6px;color:#cfd8ff}.md h3{font-size:13px;margin:12px 0 4px;color:#cfd8ff}
@@ -251,11 +253,10 @@ html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
   <div class="md" id="rephtml"></div>
  </div>
  <div class="note" id="vt" style="font-weight:600;margin:8px 0 2px">Select a compound</div>
- <div class="entries"><div class="ehead">Entries &mdash; every ligand and pose in this run (click a row)</div><div id="entrylist" class="elist"></div></div>
  <div class="pillbar wide" id="poselist"></div>
  <div class="grid2" style="margin-top:8px">
-  <div><h2>3D interaction diagram</h2><div id="v5" class="viewer"></div><div class="legend" id="leg5"></div>
-   <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button></div> <div class="disp compact" id="dispbox">
+  <div><h2>3D interaction diagram</h2><div style="position:relative"><div id="v5" class="viewer"></div><div id="clipbadge" class="clipbadge">Cut 1.5 &Aring;</div></div><div class="legend" id="leg5"></div>
+   <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button><label style="margin:0 0 0 auto;display:flex;gap:6px;align-items:center;font-size:11.5px">Wheel:<select id="wheelmode" style="width:auto;margin-left:4px"><option value="cut">Cut</option><option value="zoom">Zoom</option></select></label></div> <div class="disp compact" id="dispbox">
   <div class="disphead"><b>Display</b><span class="note" style="margin:0">changes the 3D view only; nothing is docked again</span><button class="btn ghost" id="dispreset" type="button" style="margin-left:auto">Reset to defaults</button></div>
   <div class="dispgrid">
    <div><label>Protein style</label><select data-d="pstyle"><option value="cartoon">Cartoon</option><option value="sticks">Sticks</option><option value="lines">Wireframe (lines)</option><option value="hidden">Hidden</option></select></div>
@@ -268,11 +269,12 @@ html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
    <div><label>Residue labels</label><select data-d="labels"><option value="on">Shown</option><option value="off">Hidden</option></select></div>
    <div><label>Distance labels</label><select data-d="distlabels"><option value="on">Shown</option><option value="off">Hidden</option></select></div>
    <div><label>Surface</label><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" id="surf" style="width:auto">on</label><label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" id="cut" style="width:auto" checked>cut front</label></div></div>
-   <div><label>Surface type</label><select data-d="surftype"><option value="vdw">Molecular (VDW)</option><option value="gaussian">Gaussian (smooth)</option></select></div>
+   <div><label>Surface type</label><select data-d="surftype"><option value="vdw">Molecular (VDW)</option><option value="ms">Smooth molecular (MS)</option><option value="sas">Solvent accessible (SAS)</option><option value="ses">Solvent excluded (SES)</option></select></div>
    <div><label>Surface colour</label><input type="color" data-d="surfcolor" value="#9fb4ff"></div>
-   <div><label>Surface opacity <span id="opv">55%</span></label><input type="range" min="10" max="100" step="5" data-d="surfopacity" value="55"></div>
-   <div><label>Pocket distance <span id="pkv">contacts only</span></label><input type="range" min="0" max="10" step="1" data-d="pocket" value="0"><div class="note" style="margin:4px 0 0">How far around the ligand residues are drawn. 0 = only the residues that touch it.</div></div>
-   <div><label>Cut away the front of the surface <span id="cdv">1.5 Å</span></label><input type="range" min="0" max="8" step="0.1" data-d="cutdepth" value="1.5"><div class="note" style="margin:4px 0 0">How much of the pocket surface in front of the ligand is cut away: 0 keeps it closed, 8 opens it wide. Needs "pocket surface" ticked.</div></div>
+   <div><label>Surface colouring</label><select data-d="surfbyres"><option value="off">One colour</option><option value="on">By pocket residue</option></select></div>
+   <div><label>Surface opacity <span id="opv">55%</span></label><input type="range" min="0" max="100" step="5" data-d="surfopacity" value="55"></div>
+   <div><label>Pocket distance <span id="pkv">contacts only</span></label><input type="range" min="0" max="24" step="1" data-d="pocket" value="0"><div class="note" style="margin:4px 0 0">How far around the ligand residues are drawn. 0 = only the residues that touch it.</div></div>
+   <div><label>Cut away the front of the surface <span id="cdv">1.5 Å</span></label><input type="range" min="0" max="30" step="0.5" data-d="cutdepth" value="1.5"><div class="note" style="margin:4px 0 0">How much of the pocket surface in front of the ligand is cut away: 0 keeps it closed, 8 opens it wide. Needs "pocket surface" ticked.</div></div>
   </div>
  </div>
   </div>
@@ -384,7 +386,7 @@ document.querySelectorAll('[data-d2]').forEach(e=>{const k=e.dataset.d2;
   e.oninput=apply;e.onchange=apply});
 document.querySelectorAll('[data-d2c]').forEach(e=>{e.oninput=()=>{D2.col[e.dataset.d2c]=e.value;d2Apply()}});
 $('d2reset').onclick=()=>{D2=JSON.parse(JSON.stringify(D2DEF));d2Sync();d2Apply()};
-const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfopacity:55,pocket:0,cutdepth:1.5};
+const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',surfopacity:55,pocket:0,cutdepth:1.5};
 let DISP=Object.assign({},DISPDEF);
 function applyTheme(t){document.documentElement.dataset.theme=(t==='light')?'light':'dark'}
 let jid=null,timer=null,comps=[],chains=[],cinfo=null,pdbText=null,boxM='cocrystal',selRes=new Set(),boxRes=null,pockIdx=1,curComp=null,curPose=1,poseData=null,recText=null,diagData=null,v1=null,v3=null,v5=null,structCache=null,seqCache=null,ligCodes=null,ligCopy=null,pocketList=null,selPaint=new Set(),dragStart=null,dragMode=true,pepNote='';
@@ -689,7 +691,6 @@ async function show(){
   intData=null;$('tabbox').classList.add('hide');$('repbox').classList.add('hide');
   $('zip').href='/api/zip?id='+jid;$('fcsv').href='/api/file?id='+jid+'&name=ranked.csv';$('fpdb').href='/api/file?id='+jid+'&name=best_poses.pdb';
   poseData=(await J('/api/poses?id='+jid)).j;recText=await (await fetch('/api/receptor?id='+jid)).text();
-  buildEntries();
   if(r.ranked.length){const f=document.querySelector('#tbl tr[data-c]');if(f)f.click()}
 }
 const ICOL={hbond:'#ffd34d',hydrophobic:'#ff9a3c',pi:'#b57bff',ionic:'#ff5d5d'};
@@ -797,9 +798,11 @@ function draw5(ent,keepView){
   const op=Math.max(0.1,Math.min(1,(DISP.surfopacity||100)/100));
   if($('surf').checked){
     try{
-      const styp=(DISP.surftype==='gaussian')?$3Dmol.SurfaceType.GAUSSIAN:$3Dmol.SurfaceType.VDW;
-      const sp={opacity:op,color:DISP.surfcolor||'#9fb4ff'};
-      if(styp===$3Dmol.SurfaceType.GAUSSIAN){sp.vdwScale=1.4;sp.smoothness=1}
+      const SMAP={vdw:$3Dmol.SurfaceType.VDW,ms:$3Dmol.SurfaceType.MS,sas:$3Dmol.SurfaceType.SAS,ses:$3Dmol.SurfaceType.SES};
+      const styp=SMAP[DISP.surftype]||$3Dmol.SurfaceType.VDW;
+      const sp={opacity:op};
+      if(DISP.surfbyres==='on'){sp.colorscheme={prop:'resn',map:RESCOL}}
+      else{sp.color=DISP.surfcolor||'#9fb4ff'}
       const ps=v5.addSurface(styp,sp,{model:0,within:{distance:9,sel:{model:m}}});
       surfObj=ps;
       const done=()=>{if(view){v5.setView(view)}else{v5.zoomTo({model:m});v5.zoom(0.5)}applyClip(m);v5.render()};
@@ -832,6 +835,7 @@ function dispSync(){
   $('opv').textContent=(DISP.surfopacity||100)+'%';
   $('pkv').textContent=pocketLabel();
   $('cdv').textContent=cutDepth().toFixed(1)+' Å';
+  if($('clipbadge'))$('clipbadge').textContent=($('surf').checked&&$('cut').checked)?('Cut '+cutDepth().toFixed(1)+' Å'):'Cut off';
   $('pcolor1wrap').classList.toggle('hide',DISP.pcolor!=='single');
   $('bgcolorwrap').classList.toggle('hide',DISP.bg!=='custom')}
 function saveDisplay(){J('/api/settings',{display:DISP})}
@@ -860,13 +864,15 @@ function pocketResidues(dist,exclude){
 function wheelGuard(){
   const el=$('v5');if(!el||el.__wg)return;el.__wg=1;
   el.addEventListener('wheel',function(e){
-    if(e.ctrlKey||e.metaKey){
+    const mode=$('wheelmode')?$('wheelmode').value:'cut';
+    const wantCut=(mode==='cut')?!(e.ctrlKey||e.metaKey):(e.ctrlKey||e.metaKey);
+    if(wantCut){
       e.preventDefault();e.stopPropagation();
       if(!v5)return;
       const wasOff=!$('surf').checked;
       $('surf').checked=true;$('cut').checked=true;
-      const stp=(e.deltaY>0?-0.3:0.3);
-      DISP.cutdepth=Math.max(0,Math.min(8,+(cutDepth()+stp).toFixed(1)));
+      const stp=(e.deltaY>0?-0.5:0.5);
+      DISP.cutdepth=Math.max(0,Math.min(30,+(cutDepth()+stp).toFixed(1)));
       dispSync();
       if(wasOff){const en=curEnt();if(en)draw5(en,true);else v5.render()}
       else{applyClip(ligModel);v5.render()}

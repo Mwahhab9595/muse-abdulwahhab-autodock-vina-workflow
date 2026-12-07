@@ -20,7 +20,7 @@ LOCK = threading.Lock()
 DISPLAY_DEFAULTS = {"pstyle": "cartoon", "pcolor": "element", "pcolor1": "#93a3c9",
                     "lstyle": "sticks", "lcarbon": "green",
                     "bg": "navy", "bgcolor": "#0a0f1e",
-                    "labels": "on", "distlabels": "on", "surftype": "vdw", "surfcolor": "#9fb4ff", "surfopacity": 55,
+                    "labels": "on", "distlabels": "on", "surftype": "vdw", "surfcolor": "#9fb4ff", "surfbyres": "off", "surfopacity": 55,
                     "pocket": 0.0, "cutdepth": 1.5}
 DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "pcolor": ("element", "residue", "chain", "single"),
@@ -55,7 +55,8 @@ def clean_diagram(v):
             except (TypeError, ValueError): pass
             continue
         if k == "bg": out[k] = "dark" if str(val) == "dark" else "light"; continue
-        if k == "surftype": out[k] = "gaussian" if str(val) == "gaussian" else "vdw"; continue
+        if k == "surftype": out[k] = str(val) if str(val) in ("vdw", "ms", "sas", "ses") else "vdw"; continue
+        if k == "surfbyres": out[k] = "on" if str(val) == "on" else "off"; continue
         if k == "surfcolor":
             s2 = str(val).strip()
             if len(s2) in (4, 7) and s2.startswith("#"):
@@ -92,12 +93,12 @@ def clean_display(v):
             # distance in A around the ligand that a residue may sit and still be drawn.
             try: n = float(val)
             except Exception: raise ValueError("Display setting 'pocket' must be a number")
-            n = max(0.0, min(8.0, n))
+            n = max(0.0, min(15.0, n))
             out[k] = 0.0 if n < 3.5 else round(n, 1)
         elif k == "cutdepth":
             try: n = float(val)
             except Exception: raise ValueError("Display setting 'cutdepth' must be a number")
-            out[k] = round(max(0.0, min(8.0, n)), 1)
+            out[k] = round(max(0.0, min(30.0, n)), 1)
     return out
 
 

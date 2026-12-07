@@ -28,7 +28,7 @@ if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
     except Exception as e:
         print("could not write the selftest result file:", e, flush=True)
     sys.exit(0 if v.get("protocol_validated") else 1)
-import threading, webbrowser, os, time, shutil, subprocess
+import threading, webbrowser, os, time, shutil, subprocess, json
 import vina_gui
 
 
@@ -113,6 +113,82 @@ def _no_page_zoom():
     ec.EdgeChrome._apply_settings = patched
 
 
+
+# ---- window geometry: open maximized the first time, remember size and state afterwards, and centre
+#      an unmaximized window inside the work area of the monitor it belongs to (not the primary one).
+def _win_state_path():
+    return os.path.join(vina_gui.DATA, "window.json")
+
+
+def _load_win_state():
+    try:
+        return json.load(open(_win_state_path(), encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_win_state(win):
+    try:
+        st = {"maximized": bool(getattr(win, "maximized", False))}
+        if not st["maximized"]:
+            st["width"] = int(win.width); st["height"] = int(win.height)
+            st["x"] = int(win.x); st["y"] = int(win.y)
+        os.makedirs(vina_gui.DATA, exist_ok=True)
+        json.dump(st, open(_win_state_path(), "w", encoding="utf-8"))
+    except Exception as e:
+        print("could not save the window state:", e, flush=True)
+
+
+def _centre_on_monitor(w, h, sx=None, sy=None):
+    """Centre point for a w x h window inside the work area of the monitor nearest (sx, sy).
+    Windows only; anywhere else the window manager decides."""
+    if os.name != "nt":
+        return (None, None)
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+
+        class RECT(ctypes.Structure):
+            _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                        ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_ulong), ("rcMonitor", RECT), ("rcWork", RECT),
+                        ("dwFlags", ctypes.c_ulong)]
+
+        pt = wintypes.POINT(int(sx if sx is not None else user32.GetSystemMetrics(0) // 2),
+                            int(sy if sy is not None else user32.GetSystemMetrics(1) // 2))
+        hm = user32.MonitorFromPoint(pt, 2)                 # MONITOR_DEFAULTTONEAREST
+        mi = MONITORINFO(); mi.cbSize = ctypes.sizeof(MONITORINFO)
+        if not user32.GetMonitorInfoW(hm, ctypes.byref(mi)):
+            return (None, None)
+        wa = mi.rcWork
+        ww, wh = wa.right - wa.left, wa.bottom - wa.top
+        w, h = min(int(w), ww), min(int(h), wh)
+        return (wa.left + (ww - w) // 2, wa.top + (wh - h) // 2)
+    except Exception as e:
+        print("could not centre the window:", e, flush=True)
+        return (None, None)
+
+
+def _apply_window_state(win, st):
+    try:
+        if st.get("maximized", True):
+            try: win.maximize()
+            except Exception: pass
+            return
+        w = int(st.get("width") or 1360); h = int(st.get("height") or 860)
+        x, y = _centre_on_monitor(w, h, st.get("x"), st.get("y"))
+        try: win.resize(w, h)
+        except Exception: pass
+        if x is not None:
+            try: win.move(x, y)
+            except Exception: pass
+    except Exception as e:
+        print("could not restore the window state:", e, flush=True)
+
+
 def main():
     srv, port = vina_gui.make_server()
     url = f"http://localhost:{port}"
@@ -131,6 +207,7 @@ def main():
                 webview.settings["ALLOW_DOWNLOADS"] = True
             except Exception as e:
                 print("could not switch downloads on:", e, flush=True)
+            _st = _load_win_state()
             webview.create_window(f"{vina_gui.version.APP_NAME} {vina_gui.version.VERSION}", url, width=1360, height=860,
                                   min_size=(1000, 650), js_api=Api())
             # Windows reads the window icon from the exe, but the title bar falls back to the
@@ -144,7 +221,14 @@ def main():
                     _kw["icon"] = _ico
             except Exception as e:
                 print("could not set the window icon:", e, flush=True)
-            webview.start(**_kw)     # returns when the window is closed
+            def _after_start():
+                try:
+                    _w = webview.windows[0]
+                    _apply_window_state(_w, _st)
+                    _w.events.closing += lambda: _save_win_state(_w)
+                except Exception as e:
+                    print("could not set up the window state:", e, flush=True)
+            webview.start(_after_start, **_kw)     # returns when the window is closed
             return
         except Exception as e:
             print("Window could not open, using the browser instead:", e, flush=True)

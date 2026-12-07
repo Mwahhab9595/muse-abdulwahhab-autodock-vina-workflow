@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.8.0
+From his test of 1.7.0.
+
+- The pose buttons are one single row above both panels, across the full content width. The row scrolls
+  sideways instead of wrapping, so a long run never pushes the page sideways.
+- The 3D view and the 2D diagram now fill the window: equal width, equal height, tops level, and a wider
+  content area.
+- The mouse wheel over the 3D view cuts the pocket instead of zooming. It moves a cutting plane through
+  the receptor and through the surface, and the current cut depth is shown in the corner of the view.
+  The new "Wheel: Cut / Zoom" switch has Cut as its default, and Ctrl+wheel still zooms.
+- The cut slider drives the same cutting plane and runs from 0 to 30 Angstrom; the pocket distance goes
+  up to 15 Angstrom; the surface opacity slider runs from 0 to 100 percent.
+- The Surface settings now sit in the Display panel: on/off, surface type, colour picker, colour by
+  pocket residue and opacity, all live with no reload.
+- The ligand is drawn on top of everything, in every protein style, with or without the surface and the
+  cut.
+- In the 2D diagram every circle has one radius taken from the font size only, all circles and labels
+  stay inside the canvas, and long labels shrink to fit.
+- The window opens maximized the first time. If it is resized or unmaximized, it comes back that way,
+  centred inside the screen it belongs to, including on a second monitor.
+
 ## 1.7.0
 From his test of 1.6.0.
 
