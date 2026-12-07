@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.2.0
+Fixes from the second test on Windows (1.1.0).
+
+- Every save and download button now works inside the program window: the window used to cancel downloads
+  silently, so ZIP, Table (CSV), Best poses (PDB), Report, Save 3D image, Save this pose and Save diagram
+  did nothing. Downloads are switched on, and the file is saved where the save dialog points.
+- New "Save results to folder" button: asks for a folder with the normal Windows folder picker, copies the
+  whole result set into a new dated folder there, and reports the folder and how many files were saved,
+  with an "Open folder" button. A failure is shown as a message instead of nothing happening.
+- 3D view: the pocket surface is now opaque, and a new "cut front section" switch (on by default) cuts the
+  near half of the surface away along the camera direction, so the ligand reads as sitting inside the
+  cavity instead of on top of it.
+- 2D interaction diagram: residues are no longer laid out on an evenly spaced circle. Each residue is
+  placed at the angle its contact atom really has around the ligand in the pose, projected into the plane
+  of the drawing, and only labels that would collide are nudged apart. The layout now looks irregular like
+  Discovery Studio or LigPlot+, and a residue on the left stays on the left.
+- Guide: new section "What the results table columns mean", with the exact definition of Rank, Compound,
+  Vina, Composite, LE, Key-res., Polar and Clashes.
+- About: the note saying the program was only built and tested on Linux is replaced with what the build
+  actually checks.
+
 ## 1.1.0
 Changes from the notes of the first user test on Windows (1.0.0).
 

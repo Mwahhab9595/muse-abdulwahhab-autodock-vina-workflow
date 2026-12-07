@@ -132,34 +132,102 @@ def _rescolor(rn):
 
 def pocket_residues(mol, prot_lines, cutoff=5.5):
     """Protein residues with at least one atom within `cutoff` A of the ligand (the pocket).
-    Returns [{chain, res, resname, min_dist}] sorted by distance."""
+    Returns [{chain, res, resname, min_dist, pos}] sorted by distance; pos is the closest contact atom."""
     pos = mol.GetConformer().GetPositions()
     P = np.array([_xyz(l) for l in prot_lines]); tree = cKDTree(P)
-    best = {}
+    best = {}; bestp = {}
     for i in range(len(pos)):
         for j in tree.query_ball_point(pos[i], cutoff):
             l = prot_lines[j]
             k = (l[21], l[22:26].strip(), l[17:20])
             d = float(np.linalg.norm(P[j] - pos[i]))
             if k not in best or d < best[k]:
-                best[k] = d
-    return [{"chain": k[0], "res": k[1], "resname": k[2], "min_dist": round(best[k], 2)}
+                best[k] = d; bestp[k] = P[j]
+    return [{"chain": k[0], "res": k[1], "resname": k[2], "min_dist": round(best[k], 2),
+             "pos": [round(float(x), 3) for x in bestp[k]]}
             for k in sorted(best, key=lambda k: best[k])]
 
 
-def _spread(angs, minsep):
-    """Push ring labels apart so they do not overlap, keeping their order."""
+def _lig_frame(pos, draw_xy):
+    """Ligand centroid plus the two axes of the plane we look through for the 2D diagram.
+    The axis is one of the ligand's own principal axes: the one whose projection looks most like the
+    ligand as it is drawn (a flat ring seen along its long axis collapses into a fan). Residue angles
+    are then measured in that same plane, so a residue on the left of the picture stays on the left."""
+    P = np.asarray(pos, float); c = P.mean(0)
+    _, sv, vt = np.linalg.svd(P - c)
+    B = np.asarray(draw_xy, float); Bc = B - B.mean(0)
+    best = None
+    for cand in vt:
+        u = cand / (np.linalg.norm(cand) or 1.0)
+        e1, e2 = _perp(u)
+        Ap = np.array([_proj_xy(P[i], c, e1, e2) for i in range(len(P))])
+        Ac = Ap - Ap.mean(0)
+        den = float(np.trace(Ac.T @ Ac))
+        if den <= 1e-12 or float(np.linalg.norm(Bc)) <= 1e-12: continue
+        U, s_, Vt = np.linalg.svd(Ac.T @ Bc)
+        R = Vt.T @ U.T
+        scl = float(np.trace(R @ Ac.T @ Bc)) / den
+        res = float(np.linalg.norm(scl * (R @ Ac.T) - Bc.T)) / float(np.linalg.norm(Bc))
+        if best is None or res < best[0] - 1e-9: best = (res, u)
+    axis = best[1] if best else vt[0] / (np.linalg.norm(vt[0]) or 1.0)
+    e1, e2 = _perp(axis)
+    return c, e1, e2
+
+
+def _perp(a):
+    """Two unit vectors spanning the plane perpendicular to a."""
+    ref = np.array([0.0, 0.0, 1.0])
+    if abs(float(np.dot(ref, a))) > 0.9: ref = np.array([0.0, 1.0, 0.0])
+    e1 = np.cross(a, ref); e1 = e1 / (np.linalg.norm(e1) or 1.0)
+    e2 = np.cross(a, e1)
+    return e1, e2
+
+
+def _proj_xy(p, c, e1, e2):
+    """Drop a 3D point onto that plane; returns its (x, y) in the plane's own axes."""
+    r = np.asarray(p, float) - c
+    return np.array([float(np.dot(r, e1)), float(np.dot(r, e2))])
+
+
+def _draw_rot(A, B):
+    """2x2 rotation that best maps the projected 3D atoms A onto the 2D drawing B, so the ring keeps
+    the same left/right sense as the ligand as it is drawn (a mirror fit is allowed)."""
+    A = np.asarray(A, float); B = np.asarray(B, float)
+    Ac = A - A.mean(0); Bc = B - B.mean(0)
+    if np.linalg.norm(Ac) < 1e-9 or np.linalg.norm(Bc) < 1e-9: return np.eye(2)
+    U, s, Vt = np.linalg.svd(Ac.T @ Bc)
+    return Vt.T @ U.T
+
+
+def _minsep(labels, radius, circle=0.0, pad=6.0, per_char=6.4):
+    """Smallest angle that stops two labels at this radius from touching: the drawn circle, or the
+    text when it is wider than the circle, plus a little air."""
+    if not labels: return 0.0
+    half = max(circle + 5.0, (max(len(l) for l in labels) * per_char) / 2.0 + pad)
+    if radius <= half: return 2 * math.pi / 6.0
+    return 2 * math.asin(min(1.0, half / radius))
+
+
+def _relax(angs, minsep):
+    """Keep every residue at its true projected angle and push apart only neighbours whose labels
+    would collide. Order is kept, so the layout stays irregular; even spacing is a last resort."""
     n = len(angs)
-    if n <= 1:
-        return list(angs)
-    a = list(angs); mean0 = sum(a) / n
-    for k in range(1, n):
-        if a[k] - a[k - 1] < minsep:
-            a[k] = a[k - 1] + minsep
-    if a[-1] - a[0] > 2 * math.pi - minsep:
-        a = [a[0] + k * 2 * math.pi / n for k in range(n)]
-    shift = mean0 - sum(a) / n
-    return [x + shift for x in a]
+    if n <= 1: return [float(x) for x in angs]
+    if minsep <= 0 or n * minsep >= 2 * math.pi:
+        base = min(float(x) for x in angs); return [base + k * 2 * math.pi / n for k in range(n)]
+    a = sorted(float(x) % (2 * math.pi) for x in angs)
+    for _ in range(600):
+        moved = False
+        for i in range(n):
+            j = (i + 1) % n
+            gap = (a[j] - a[i]) % (2 * math.pi)
+            if gap < minsep - 1e-9:
+                push = (minsep - gap) / 2.0
+                a[i] = (a[i] - push) % (2 * math.pi)
+                a[j] = (a[j] + push) % (2 * math.pi)
+                a.sort(); moved = True
+        if not moved: break
+    return a
 
 
 def _res_label(resname, resnum, chain):
@@ -175,29 +243,51 @@ def diagram_svg(mol, prot_lines, title=""):
     pocket = pocket_residues(mol, prot_lines, 5.5)
     m2 = Chem.Mol(mol); m2.RemoveAllConformers(); AllChem.Compute2DCoords(m2)
     W, H = 1000, 840
-    d = rdMolDraw2D.MolDraw2DSVG(W, H)
-    d.drawOptions().padding = 0.26; d.drawOptions().addAtomIndices = False
-    d.DrawMolecule(m2); d.FinishDrawing()
-    svg = d.GetDrawingText()
-    px = {i: d.GetDrawCoords(i) for i in range(m2.GetNumAtoms())}
-    cx0 = float(np.mean([px[i].x for i in px])); cy0 = float(np.mean([px[i].y for i in px]))
+    R2 = (W / 2 - 30, H / 2 - 58)          # outer ring: the rest of the pocket
+    R1 = (R2[0] - 108, R2[1] - 100)        # inner ring: residues that interact
+    def draw(pad):
+        dr = rdMolDraw2D.MolDraw2DSVG(W, H)
+        dr.drawOptions().padding = pad; dr.drawOptions().addAtomIndices = False
+        dr.DrawMolecule(m2); dr.FinishDrawing()
+        pxs = {i: dr.GetDrawCoords(i) for i in range(m2.GetNumAtoms())}
+        hx = max([abs(pxs[i].x - W / 2) for i in pxs] or [0])
+        hy = max([abs(pxs[i].y - H / 2) for i in pxs] or [0])
+        return dr.GetDrawingText(), pxs, hx, hy
+    svg = px = None
+    for pad in (0.26, 0.33, 0.40, 0.47):    # shrink a big ligand until the residue rings have room
+        svg, px, hx, hy = draw(pad)
+        if hx <= R1[0] - 62 and hy <= R1[1] - 62: break
     byres = {}
     for it in inter:
         byres.setdefault((it["chain"], it["res"]), []).append(it)
-    # ---- inner ring: residues with a detected interaction
+    have = set(byres)
+    rest = [r for r in pocket if (r["chain"], r["resname"] + r["res"]) not in have]
+    # ---- where each residue really sits around the ligand: project its contact atom into the plane
+    #      we look through, centred on the ligand centroid, then line that plane up with the ligand as
+    #      it is drawn. Every angle below comes from the 3D pose, never from list order or an index.
+    pos3 = mol.GetConformer().GetPositions()
+    gc, ge1, ge2 = _lig_frame(pos3, [[px[i].x, px[i].y] for i in range(len(pos3))])
+    Rdraw = _draw_rot([_proj_xy(pos3[i], gc, ge1, ge2) for i in range(len(pos3))],
+                      [[px[i].x, px[i].y] for i in range(len(pos3))])
+    def ring_angle(p3):
+        xy = Rdraw @ _proj_xy(p3, gc, ge1, ge2)
+        return math.atan2(float(xy[1]), float(xy[0]))
+    # ---- inner ring: residues with a detected interaction, at their true projected angle
     items = []
     for (ch, rs), its in byres.items():
-        p = np.array([[px[i["lig_atom"]].x, px[i["lig_atom"]].y] for i in its]).mean(0)
-        v = p - np.array([cx0, cy0])
-        items.append([math.atan2(v[1], v[0]) if np.linalg.norm(v) > 1e-6 else 0.0, ch, rs, its])
+        best = min(its, key=lambda i: i["dist"])
+        # the residue sits at the average direction of the atoms it actually touches, not at one of them
+        pts = np.array([i["ppos"] for i in its], float)
+        items.append([ring_angle(pts.mean(0)), ch, rs, its, best])
     items.sort(key=lambda t: t[0])
-    angs = _spread([t[0] for t in items], min(0.62, 2 * math.pi / max(len(items), 1)))
-    R1 = (W * 0.285, H * 0.285)
+    angs = _relax([t[0] for t in items],
+                  _minsep([_res_label(t[4]["resname"], t[2][len(t[4]["resname"]):], t[1]) for t in items],
+                          R1[0], circle=31.0))
     body = []
-    for k, (a0, ch, rs, its) in enumerate(items):
+    for k, (a0, ch, rs, its, best0) in enumerate(items):
         a = angs[k]; cx = W / 2 + R1[0] * math.cos(a); cy = H / 2 + R1[1] * math.sin(a)
         kinds = sorted({i["type"] for i in its}, key=lambda t: list(COLORS).index(t))
-        rn = its[0]["resname"]; label = _res_label(rn, rs[len(rn):], ch)
+        rn = best0["resname"]; label = _res_label(rn, rs[len(rn):], ch)
         for ki, kind in enumerate(kinds):
             ii = [i for i in its if i["type"] == kind]; best = min(ii, key=lambda i: i["dist"])
             p = px[best["lig_atom"]]
@@ -210,13 +300,13 @@ def diagram_svg(mol, prot_lines, title=""):
                 body.append(f'<text x="{mx:.1f}" y="{my-3:.1f}" font-size="11" fill="{COLORS[kind]}" text-anchor="middle" font-family="Arial">{best["dist"]:.1f}</text>')
         body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="31" fill="{_rescolor(rn)}" stroke="#555" stroke-width="1.2"/>')
         body.append(f'<text x="{cx:.1f}" y="{cy+4:.1f}" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#222" font-family="Arial">{label}</text>')
-    # ---- outer ring: the rest of the pocket (no interaction detected)
-    have = set(byres)
-    rest = [r for r in pocket if (r["chain"], r["resname"] + r["res"]) not in have]
-    n2 = len(rest)
-    R2 = (W * 0.435, H * 0.435)
+    # ---- outer ring: the rest of the pocket (no interaction detected), same geometry-driven placement
+    rest.sort(key=lambda r: ring_angle(r["pos"]))
+    ang2 = _relax([ring_angle(r["pos"]) for r in rest],
+                  _minsep([_res_label(r["resname"], r["res"], r["chain"]) for r in rest], R2[0],
+                          circle=18.0, pad=4.0, per_char=5.0))
     for i, r in enumerate(rest):
-        a = -math.pi / 2 + 2 * math.pi * i / max(n2, 1)
+        a = ang2[i]
         cx = W / 2 + R2[0] * math.cos(a); cy = H / 2 + R2[1] * math.sin(a)
         body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="18" fill="{_rescolor(r["resname"])}" fill-opacity="0.45" stroke="#8d97ab" stroke-width="0.9" stroke-dasharray="3,2"/>')
         body.append(f'<text x="{cx:.1f}" y="{cy+3.4:.1f}" font-size="9.5" text-anchor="middle" fill="#3a3f4b" font-family="Arial">{_res_label(r["resname"], r["res"], r["chain"])}</text>')

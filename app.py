@@ -28,8 +28,68 @@ if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
     except Exception as e:
         print("could not write the selftest result file:", e, flush=True)
     sys.exit(0 if v.get("protocol_validated") else 1)
-import threading, webbrowser, os, time
+import threading, webbrowser, os, time, shutil, subprocess
 import vina_gui
+
+
+def _folder_dialog_kind():
+    import webview
+    fd = getattr(webview, "FileDialog", None)
+    return fd.FOLDER if fd is not None else webview.FOLDER_DIALOG
+
+
+class Api:
+    """Calls the page can make into the program window. The browser fallback does not have these, and
+    the page falls back to a plain download there."""
+
+    def save_results(self, jid):
+        """Ask for a folder and copy every output of that run into a new dated folder inside it."""
+        try:
+            import webview
+            j = vina_gui.JOBS.get(jid)
+            if not j:
+                return {"ok": False, "error": "This run is no longer open in the program. "
+                                               "Run the docking again, or use the ZIP download."}
+            win = webview.windows[0] if getattr(webview, "windows", None) else None
+            if win is None:
+                return {"ok": False, "error": "The program window is not available."}
+            picked = win.create_file_dialog(_folder_dialog_kind())
+            if not picked:
+                return {"ok": False, "cancelled": True}
+            parent = picked[0] if isinstance(picked, (list, tuple)) else picked
+            dest = os.path.join(str(parent), "AVW_results_" + time.strftime("%Y%m%d_%H%M%S"))
+            os.makedirs(dest, exist_ok=True)
+            n = 0
+            for root, _, files in os.walk(j["out"]):
+                rel = os.path.relpath(root, j["out"])
+                target = dest if rel == "." else os.path.join(dest, rel)
+                os.makedirs(target, exist_ok=True)
+                for f in files:
+                    shutil.copy2(os.path.join(root, f), os.path.join(target, f))
+                    n += 1
+            ic = os.path.join(j["base"], "input_check.csv")
+            if os.path.exists(ic):
+                shutil.copy2(ic, os.path.join(dest, "input_check.csv")); n += 1
+            return {"ok": True, "folder": dest, "count": n}
+        except Exception as e:
+            return {"ok": False, "error": "Could not save the results: %s" % e}
+
+    def open_folder(self, path):
+        """Open a folder in the system file manager."""
+        try:
+            p = str(path or "")
+            if not p or not os.path.isdir(p):
+                return {"ok": False, "error": "That folder is not there any more."}
+            if os.name == "nt":
+                os.startfile(p)
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", p])
+            else:
+                subprocess.Popen(["xdg-open", p])
+            return {"ok": True}
+        except Exception as e:
+            return {"ok": False, "error": "Could not open the folder: %s" % e}
+
 
 def main():
     srv, port = vina_gui.make_server()
@@ -43,7 +103,13 @@ def main():
     if "--browser" not in sys.argv:
         try:
             import webview
-            webview.create_window(f"{vina_gui.version.APP_NAME} {vina_gui.version.VERSION}", url, width=1360, height=860, min_size=(1000, 650))
+            try:
+                # without this the window cancels every download silently, so the export buttons did nothing
+                webview.settings["ALLOW_DOWNLOADS"] = True
+            except Exception as e:
+                print("could not switch downloads on:", e, flush=True)
+            webview.create_window(f"{vina_gui.version.APP_NAME} {vina_gui.version.VERSION}", url, width=1360, height=860,
+                                  min_size=(1000, 650), js_api=Api())
             webview.start()     # returns when the window is closed
             return
         except Exception as e:

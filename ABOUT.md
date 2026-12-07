@@ -14,8 +14,9 @@ Important limits (please read)
 - The 2D diagram and interaction lists come from simple distance and geometry rules (no angle check for
   hydrogen bonds). They look similar to Discovery Studio diagrams but are not identical to it.
 - Wet-lab or further computational confirmation is needed before scientific conclusions.
-- This version was built and tested on Linux. Windows packaging has not been tested on a real Windows
-  computer by the author of the tool.
+- This version is built on Windows, and the build checks it: the self-test re-docks 3PTB and must report
+  PASS, and a smoke test starts the built program and loads its page. Earlier versions have also been
+  run on a Windows PC.
 
 How to cite
 -----------

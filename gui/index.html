@@ -171,8 +171,9 @@ table#itbl tr{cursor:pointer}
  <div id="resbody" class="hide">
  <div id="valbox"></div><div class="kv" id="kv"></div>
  <div class="scroll" style="max-height:230px"><table id="tbl" class="res"></table></div>
- <div style="margin:12px 0;display:flex;gap:8px;flex-wrap:wrap"><a class="btn" id="zip">Download all outputs (ZIP)</a>
+ <div style="margin:12px 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="saveall" type="button">Save results to folder</button><a class="btn ghost" id="zip">Download all outputs (ZIP)</a>
   <a class="btn ghost" id="fcsv">Table (CSV)</a><a class="btn ghost" id="fpdb">Best poses (PDB)</a><a class="btn ghost" id="frep">Report</a></div>
+ <div id="savemsg" class="note"></div>
  <div id="tabbox" class="hide" style="margin:14px 0">
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">Interactions table</h2><span class="note" id="tabnote"></span><button class="btn ghost" id="tabcsv" type="button">Download CSV</button></div>
   <div class="scroll" style="max-height:380px;margin-top:8px"><table id="itbl"></table></div>
@@ -183,7 +184,7 @@ table#itbl tr{cursor:pointer}
  </div>
  <div class="grid2" style="margin-top:8px">
   <div><h2 id="vt">Select a compound</h2><div class="pillbar" id="poselist"></div><div id="v5" class="viewer"></div><div class="legend" id="leg5"></div>
-   <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="surf" style="width:auto">pocket surface</label></div></div>
+   <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="surf" style="width:auto">pocket surface</label><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="cut" style="width:auto" checked>cut front section</label></div></div>
   <div><h2>2D interaction diagram</h2><div class="svgbox" id="d2"><div class="note" style="padding:20px;color:#555">Select a compound.</div></div>
    <div style="margin-top:8px;display:flex;gap:8px"><button class="btn ghost" id="svgdl" type="button">Save diagram (SVG)</button><button class="btn ghost" id="pngdl" type="button">Save diagram (PNG)</button></div>
    <div class="note" id="inote"></div></div>
@@ -208,6 +209,20 @@ table#itbl tr{cursor:pointer}
  <ul><li>Vina affinity (kcal/mol): more negative is better, but it is an estimate, not a measured binding energy. Do not compare across different proteins.</li>
  <li>"Validation passed" means redocking gave RMSD under the limit. It supports, but does not prove, that docking is reliable for your compounds.</li>
  <li>Composite score and shortlist are a heuristic to help human review. Look at the poses before trusting them.</li></ul>
+ <h3>What the results table columns mean</h3>
+ <p>The table is sorted by the Composite score, best first. These are exactly the rules the program uses.</p>
+ <table>
+  <tr><th>Column</th><th>What it is</th></tr>
+  <tr><td>Rank</td><td>Position after sorting by the Composite score. It is not the Vina order.</td></tr>
+  <tr><td>Compound</td><td>The name you gave the compound.</td></tr>
+  <tr><td>Vina (kcal/mol)</td><td>AutoDock Vina's own affinity estimate for that pose. More negative is better. Compare only inside one run, with the same protein and the same box; never across different proteins.</td></tr>
+  <tr><td>Composite</td><td>A weighted 0 to 1 heuristic built from the other measurements. It is not a measured quantity and it is not calibrated against experiment. Weights: Vina 0.30 (scaled so -4 kcal/mol gives 0 and -12 gives 1), Key-res. 0.20, LE 0.10 (0.15 gives 0, 0.45 gives 1), Polar 0.10 (count divided by 4, capped at 1), Consensus 0.10 (share of the low-energy poses within 2 kcal/mol of the best that sit within 2 A of this pose), Strain 0.10 (MMFF energy above the relaxed minimum: 0 gives 1, 20 kcal/mol gives 0, a missing value is counted as 10), Buried 0.10 (share of the ligand's heavy atoms that have 10 or more protein atoms within 4.5 A). The weights are divided by their sum, and any clash halves the final value. Use it to compare poses and compounds within one run and one protein only.</td></tr>
+  <tr><td>LE</td><td>Ligand efficiency = -(Vina) divided by the number of heavy atoms, in kcal/mol per heavy atom. It lets you compare molecules of different size.</td></tr>
+  <tr><td>Key-res.</td><td>Key residue recovery: the share of the reference ligand's contact residues (every residue with an atom within 4 A of the reference pose) that this pose also touches within 4 A. 1.0 means it touches all of them. It needs a reference ligand; without one the cell is empty and it gets no weight in the Composite score.</td></tr>
+  <tr><td>Polar</td><td>The number of polar contacts: a ligand N or O atom with a protein N or O atom between 2.4 and 3.4 A away. It counts distance only; it does not check the angle or where the hydrogens are, so it is a hint, not proof of a hydrogen bond.</td></tr>
+  <tr><td>Clashes</td><td>The number of bad contacts: any pair closer than 2.2 A, or a non-polar pair closer than 2.9 A. Any clash halves the Composite score.</td></tr>
+ </table>
+ <p class="note">The interactions table under the results lists every contact the program detected for each compound's best pose: residue, chain, bond type, distance and the ligand atom. It is sorted by compound, then bond type, then residue number. Bond types come from distance rules only, so treat them as a guide for your own inspection of the pose.</p>
  <h3>If something goes wrong</h3>
  <ul><li>Validation failed: check the chain choice and the box, or use another structure. Do not trust results from a failed validation.</li>
  <li>Structure did not download: check the internet, or upload the .pdb file.</li>
@@ -406,11 +421,13 @@ async function openComp(c,p){curComp=c;curPose=p;$('vt').textContent=c;
   const types=diagData?[...new Set(diagData.interactions.map(i=>i.type))].sort((a,b)=>Object.keys(ICOL).indexOf(a)-Object.keys(ICOL).indexOf(b)):[];
   $('leg5').innerHTML=legHTML(types);
   draw5(ps.find(x=>x.pose===p))}
+let ligModel=null;
 function draw5(ent){
-  v5=mkViewer('v5');v5.addModel(recText,'pdb');
+  v5=mkViewer('v5');ligModel=null;v5.addModel(recText,'pdb');
   v5.setStyle({model:0,hetflag:false},{cartoon:{color:'#93a3c9',opacity:.42}});
   if(!ent){v5.zoomTo();v5.render();return}
-  const m=v5.addModel(ent.pdb,'pdb');
+  const m=v5.addModel(ent.pdb,'pdb');ligModel=m;
+  if(v5.setViewChangeCallback)v5.setViewChangeCallback(()=>{if($('surf').checked&&$('cut').checked)applyClip(ligModel)});
   const near={within:{distance:4.2,sel:{model:m}}};
   const its0=(diagData&&diagData.interactions)||[];
   if(its0.length){const seenRes=new Set();
@@ -427,13 +444,32 @@ function draw5(ent){
     if(!seen.has(k)){seen.add(k);v5.addLabel(i.res,{position:{x:b[0],y:b[1],z:b[2]},fontSize:10,fontColor:'#ffffff',backgroundColor:'#1b2742',backgroundOpacity:.8,inFront:true})}});
   if($('surf').checked){
     try{
-      const ps=v5.addSurface($3Dmol.SurfaceType.VDW,{opacity:.55,color:'#9fb4ff'},{model:0,within:{distance:9,sel:{model:m}}});
-      const done=()=>{v5.zoomTo({model:m});v5.zoom(0.75);v5.render()};
-      if(ps&&ps.then)ps.then(done);else setTimeout(done,60);
+      const ps=v5.addSurface($3Dmol.SurfaceType.VDW,{opacity:1.0,color:'#9fb4ff'},{model:0,within:{distance:9,sel:{model:m}}});
+      const done=()=>{v5.zoomTo({model:m});v5.zoom(0.5);applyClip(m);v5.render()};
+      if(ps&&ps.then)ps.then(done);else setTimeout(done,80);
     }catch(e){console.warn('surface failed',e)}
   }
-  v5.zoomTo({model:m});v5.zoom(0.9);v5.render()}
+  v5.zoomTo({model:m});v5.zoom(0.9);applyClip(m);v5.render()}
+// The surface is opaque, so without a cut the ligand is hidden inside it. "cut front section" moves the
+// near clipping plane to just in front of the ligand's front-most atom: the near half of the surface is
+// cut away and the ligand reads as sitting inside the cavity. The plane is fixed in view space, so it
+// follows the camera, and it is recalculated whenever the view moves.
+function camAxis(){
+  // getView() gives the rotation-group position, the camera distance, then the quaternion (x,y,z,w)
+  const v=v5&&v5.getView?v5.getView():null;if(!v||v.length<8)return null;
+  const x=v[4],y=v[5],z=v[6],w=v[7];
+  return {x:2*(x*z-w*y),y:2*(y*z+w*x),z:1-2*(x*x+y*y)}}
+function applyClip(lig){
+  if(!v5||!v5.setSlab)return;
+  if(!$('surf').checked||!$('cut').checked){v5.setSlab(0,1000);return}
+  const u=camAxis();const at=lig&&lig.selectedAtoms?lig.selectedAtoms({}):[];
+  if(!u||!at.length){v5.setSlab(0,1000);return}
+  let cx=0,cy=0,cz=0;at.forEach(a=>{cx+=a.x;cy+=a.y;cz+=a.z});
+  cx/=at.length;cy/=at.length;cz/=at.length;
+  let front=-1e9;at.forEach(a=>{const d=(a.x-cx)*u.x+(a.y-cy)*u.y+(a.z-cz)*u.z;if(d>front)front=d});
+  v5.setSlab(-(front+0.8),1000)}
 $('surf').onchange=()=>draw5((poseData[curComp]||[]).find(x=>x.pose===curPose));
+$('cut').onchange=()=>{if(!v5)return;applyClip(ligModel);v5.render()};
 function mdInline(s){return esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`(.+?)`/g,'<code>$1</code>')}
 function mdToHtml(md){
   const out=[];let tbl=[];
@@ -469,6 +505,22 @@ async function showReport(){
 $('fcsv').onclick=e=>{e.preventDefault();showTable()};
 $('frep').onclick=e=>{e.preventDefault();showReport()};
 $('tabcsv').onclick=tableCSV;
+$('saveall').onclick=async()=>{
+  const m=$('savemsg');
+  const api=window.pywebview&&window.pywebview.api;
+  if(!api||!api.save_results){
+    m.innerHTML='<div class="alert a-warn">Saving into a folder needs the program window. In the browser, use "Download all outputs (ZIP)".</div>';
+    return}
+  m.textContent='Choose a folder to save the results into...';
+  let r={};
+  try{r=await api.save_results(jid)}catch(e){r={ok:false,error:'Could not save the results: '+e}}
+  if(r&&r.ok){
+    m.innerHTML='<div class="alert a-ok">Saved '+r.count+' files to<br><b>'+esc(r.folder)+'</b></div>'+
+      '<div style="margin-top:6px"><button class="btn ghost" type="button" id="openf">Open folder</button></div>';
+    const b=$('openf');if(b)b.onclick=()=>api.open_folder(r.folder);
+  }else if(r&&r.cancelled){m.textContent='No folder was chosen, so nothing was saved.'}
+  else{m.innerHTML='<div class="alert a-bad">'+esc((r&&r.error)||'The results were not saved.')+'</div>'}
+};
 function dl(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
 $('png3d').onclick=()=>{if(!v5)return;fetch(v5.pngURI()).then(r=>r.blob()).then(b=>dl((curComp||'pose')+'_3D.png',b))};
 $('posepdb').onclick=()=>{const e=(poseData[curComp]||[]).find(x=>x.pose===curPose);if(e)dl(curComp+'_pose'+curPose+'.pdb',new Blob([e.pdb]))};
