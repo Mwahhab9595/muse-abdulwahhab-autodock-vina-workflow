@@ -20,7 +20,7 @@ LOCK = threading.Lock()
 DISPLAY_DEFAULTS = {"pstyle": "cartoon", "pcolor": "element", "pcolor1": "#93a3c9",
                     "lstyle": "sticks", "lcarbon": "green",
                     "bg": "navy", "bgcolor": "#0a0f1e",
-                    "labels": "on", "distlabels": "on", "surfopacity": 55,
+                    "labels": "on", "distlabels": "on", "surftype": "vdw", "surfcolor": "#9fb4ff", "surfopacity": 55,
                     "pocket": 0.0, "cutdepth": 1.5}
 DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "pcolor": ("element", "residue", "chain", "single"),
@@ -55,6 +55,13 @@ def clean_diagram(v):
             except (TypeError, ValueError): pass
             continue
         if k == "bg": out[k] = "dark" if str(val) == "dark" else "light"; continue
+        if k == "surftype": out[k] = "gaussian" if str(val) == "gaussian" else "vdw"; continue
+        if k == "surfcolor":
+            s2 = str(val).strip()
+            if len(s2) in (4, 7) and s2.startswith("#"):
+                try: int(s2[1:], 16); out[k] = s2
+                except ValueError: pass
+            continue
         if k == "rescolor": out[k] = "inter" if str(val) == "inter" else ("mono" if str(val) == "mono" else "type"); continue
         if k in ("rest", "distlabels"): out[k] = "off" if str(val) == "off" else "on"; continue
     return out
@@ -90,7 +97,7 @@ def clean_display(v):
         elif k == "cutdepth":
             try: n = float(val)
             except Exception: raise ValueError("Display setting 'cutdepth' must be a number")
-            out[k] = round(max(-3.0, min(3.0, n)), 1)
+            out[k] = round(max(0.0, min(8.0, n)), 1)
     return out
 
 

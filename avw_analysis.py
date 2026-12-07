@@ -323,7 +323,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     for r in rest:
         a, d = ring_angle_dist(r["pos"])
         spots.append({"kind": "rest", "a": a, "d": d, "ch": r["chain"], "rs": r["res"],
-                      "rn": r["resname"], "num": r["res"], "lr": 18.0 * FS})
+                      "rn": r["resname"], "num": r["res"], "lr": RAD})
     spots.sort(key=lambda s: s["a"])
     # far end of the scale: cut at the 92nd percentile so one far-away residue cannot squash the rest
     ds = [s["d"] for s in spots] or [0.0]
@@ -418,6 +418,17 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                 place(p, p["r"], ap); place(q, q["r"], aq)
             if done: break
         if not done: break
+    # ---- nothing may sit outside the picture: pull every circle (and with it its label) inside a
+    #      margin of one radius plus a few pixels, whatever the font size does to the radius
+    MARG = RAD + 12.0
+    for sp in spots:
+        sp["x"] = min(max(sp["x"], MARG), W - MARG)
+        sp["y"] = min(max(sp["y"], MARG), H - MARG)
+    def label_fs(text, base):
+        """Shrink a label until it fits inside its circle."""
+        w = 0.58 * base * max(1, len(text))
+        lim = 2 * RAD * 0.86
+        return base if w <= lim else max(6.0, base * lim / w)
     body = []
     def clip_start(cx, cy, ax, ay):
         """The leader line starts on the ligand atom itself. Only a stretch that would run over the
@@ -455,13 +466,14 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                 body.append(f'<text x="{mx:.1f}" y="{my-3:.1f}" font-size="{12*FS:.1f}" fill="{COL[kind]}" text-anchor="middle" font-family="Arial" stroke="{BG}" stroke-width="2.4" paint-order="stroke">{best["dist"]:.1f}</text>')
         fill = COL[kinds[0]] if INTERCOL else rescol(rn)   # by interaction type, or by residue type
         body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{RAD:.1f}" fill="{fill}" stroke="#4a4f5c" stroke-width="1.6"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+4.6:.1f}" font-size="{13.5*FS:.1f}" font-weight="bold" text-anchor="middle" fill="{TX}" font-family="Arial" stroke="{BG}" stroke-width="3" paint-order="stroke">{label}</text>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*label_fs(label, 13.5*FS):.1f}" font-size="{label_fs(label, 13.5*FS):.1f}" font-weight="bold" text-anchor="middle" fill="{TX}" font-family="Arial" stroke="{BG}" stroke-width="3" paint-order="stroke">{label}</text>')
     # ---- the rest of the pocket: same geometry-driven placement, drawn smaller and dashed
     for s in spots:
         if s["kind"] != "rest" or not SHOW_REST: continue
         cx, cy = s["x"], s["y"]
-        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{18*FS:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.45" stroke="#8d97ab" stroke-width="1.2" stroke-dasharray="3,2"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+3.8*FS:.1f}" font-size="{10.5*FS:.1f}" text-anchor="middle" fill="{SUB}" font-family="Arial" stroke="{BG}" stroke-width="2.6" paint-order="stroke">{_res_label(s["rn"], s["num"], s["ch"])}</text>')
+        rl = _res_label(s["rn"], s["num"], s["ch"]); rfs = label_fs(rl, 10.5*FS)
+        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{RAD:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.45" stroke="#8d97ab" stroke-width="1.2" stroke-dasharray="3,2"/>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{SUB}" font-family="Arial" stroke="{BG}" stroke-width="2.6" paint-order="stroke">{rl}</text>')
     # ---- legend
     leg = [f'<text x="14" y="24" font-size="{15*FS:.1f}" font-weight="bold" font-family="Arial" fill="{TX}">{title}</text>']
     present = [k for k in COLORS if any(i["type"] == k for i in inter)]
