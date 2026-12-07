@@ -29,12 +29,36 @@ DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "bg": ("navy", "white", "grey", "custom"),
                    "labels": ("on", "off"), "distlabels": ("on", "off")}
 THEMES = ("dark", "light")
+DIAGRAM_DEFAULTS = {"rescolor": "type", "bg": "light", "font": 1.0, "rest": "on", "distlabels": "on",
+                    "col_hbond": "#2e9d4f", "col_hydrophobic": "#e38b1d", "col_ionic": "#d8453d", "col_pi": "#8a4fd6"}
 DEFAULTS = {"exhaustiveness": 8, "num_poses": 10, "seed": 42, "cpu": 0, "scoring": "vina", "energy_range": 3.0,
             "min_rmsd": 1.0, "padding": 5.0, "min_box": 20.0, "max_box": 40.0, "rmsd_cutoff": 2.0, "ph": 7.4,
-            "vina_path": "", "theme": "dark", "display": dict(DISPLAY_DEFAULTS)}
+            "vina_path": "", "theme": "dark", "display": dict(DISPLAY_DEFAULTS), "diagram": dict(DIAGRAM_DEFAULTS)}
 LIMITS = {"exhaustiveness": (1, 128), "num_poses": (1, 20), "seed": (0, 2**31 - 1), "cpu": (0, 256),
           "energy_range": (0.5, 10), "min_rmsd": (0, 5), "padding": (0, 15), "min_box": (10, 60),
           "max_box": (20, 60), "rmsd_cutoff": (0.5, 5), "ph": (4, 10)}
+
+def clean_diagram(v):
+    """Validate the 2D diagram settings; anything unknown or out of range falls back to the default."""
+    if not isinstance(v, dict): raise ValueError("Diagram settings must be a set of named values")
+    out = dict(DIAGRAM_DEFAULTS)
+    for k, val in v.items():
+        if k not in DIAGRAM_DEFAULTS: continue
+        if k in ("col_hbond", "col_hydrophobic", "col_ionic", "col_pi"):
+            s = str(val).strip()
+            if len(s) in (4, 7) and s.startswith("#"):
+                try: int(s[1:], 16); out[k] = s
+                except ValueError: pass
+            continue
+        if k == "font":
+            try: out[k] = max(0.7, min(1.6, float(val)))
+            except (TypeError, ValueError): pass
+            continue
+        if k == "bg": out[k] = "dark" if str(val) == "dark" else "light"; continue
+        if k == "rescolor": out[k] = "mono" if str(val) == "mono" else "type"; continue
+        if k in ("rest", "distlabels"): out[k] = "off" if str(val) == "off" else "on"; continue
+    return out
+
 
 def clean_display(v):
     """Validate the 3D display settings. Anything unknown or out of range falls back to the default,
@@ -76,6 +100,8 @@ def load_settings():
     except Exception: pass
     try: s["display"] = clean_display(s.get("display") or {})
     except Exception: s["display"] = dict(DISPLAY_DEFAULTS)
+    try: s["diagram"] = clean_diagram(s.get("diagram") or {})
+    except Exception: s["diagram"] = dict(DIAGRAM_DEFAULTS)
     if s.get("theme") not in THEMES: s["theme"] = "dark"
     return s
 
@@ -86,6 +112,8 @@ def save_settings(p):
         v = p[k]
         if k == "display":
             s[k] = clean_display(v); continue
+        if k == "diagram":
+            s[k] = clean_diagram(v); continue
         if k == "theme":
             t = str(v).strip().lower()
             if t not in THEMES: raise ValueError("The theme must be dark or light")
@@ -515,7 +543,7 @@ def results(jid):
     res["unvalidated"] = os.path.exists(os.path.join(j["out"], "UNVALIDATED.txt"))
     return res
 
-def diagram(jid, comp, pose):
+def diagram(jid, comp, pose, opts=None):
     from rdkit import Chem
     import avw_analysis as A
     j = JOBS[jid]; store = json.loads(rd(j, "poses.json") or "{}")
@@ -524,7 +552,7 @@ def diagram(jid, comp, pose):
     if not ent: raise ValueError("Pose not found")
     mol = Chem.MolFromMolBlock(ent["mol"])
     prot = [l for l in (rd(j, "receptor_used.pdb") or "").splitlines() if l.startswith("ATOM")]
-    svg, inter = A.diagram_svg(mol, prot, f"{comp}, pose {pose}  (Vina {ent['vina']:.2f} kcal/mol)")
+    svg, inter = A.diagram_svg(mol, prot, f"{comp}, pose {pose}  (Vina {ent['vina']:.2f} kcal/mol)", opts)
     return {"svg": svg, "interactions": inter}
 
 def interactions_table(jid):
@@ -630,7 +658,8 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/poses" and jid in JOBS: return self._send(200, rd(JOBS[jid], "poses.json") or "{}")
             if u.path == "/api/receptor" and jid in JOBS: return self._send(200, rd(JOBS[jid], "receptor_used.pdb") or "", "text/plain")
             if u.path == "/api/diagram" and jid in JOBS:
-                return self._send(200, diagram(jid, (q.get("compound") or [""])[0], int((q.get("pose") or ["1"])[0])))
+                d2 = {k[2:]: v[0] for k, v in q.items() if k.startswith("d_")}      # d_bg, d_font, d_col_hbond ...
+                return self._send(200, diagram(jid, (q.get("compound") or [""])[0], int((q.get("pose") or ["1"])[0]), d2))
             if u.path == "/api/interactions" and jid in JOBS:
                 t = interactions_table(jid)
                 return self._send(200 if t else 404, t or {"error": "not found"})

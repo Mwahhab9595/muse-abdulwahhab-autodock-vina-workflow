@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.0
+The 2D diagram, the sliders and the ligand drawing.
+
+- The 2D interaction diagram no longer puts every residue on a perfect ring. Each residue sits at its own
+  true projected distance from the ligand, so a residue 3.5 A away sits close in and one 8 A away sits
+  further out, the way the pocket really is.
+- Residues are placed in the direction of the ligand atoms they actually touch, and the leader line leaves
+  the molecule at its edge instead of running back across the drawing. Lines that would cross each other
+  are separated, and the residue number is written on the label (Asn506, not Asn:A).
+- The display sliders now update the 3D view while you drag them, not only when you let go. Nothing is
+  re-docked and the camera does not move.
+- A new "Diagram look" panel under the 2D diagram: residue colours, background, font size, other pocket
+  residues, distance labels and the four interaction colours, plus a reset button. It is saved with your
+  settings, and the defaults look exactly as before.
+- Ligand sticks are plain cylinders now, clearly different from ball-and-stick.
+
 ## 1.5.0
 Ligands, pockets and residue picking, from his test of 1.4.0.
 

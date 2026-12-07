@@ -253,6 +253,25 @@ html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="surf" style="width:auto">pocket surface</label><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="cut" style="width:auto" checked>cut front section</label></div></div>
   <div><h2>2D interaction diagram</h2><div class="svgbox" id="d2"><div class="note" style="padding:20px;color:#555">Select a compound.</div></div>
    <div style="margin-top:8px;display:flex;gap:8px"><button class="btn ghost" id="svgdl" type="button">Save diagram (SVG)</button><button class="btn ghost" id="pngdl" type="button">Save diagram (PNG)</button></div>
+   <div id="d2panel" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
+    <div class="note" style="margin:0 0 6px">Diagram look (saved with your settings, same as the Display panel)</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+     <div><label>Residue colours</label><select data-d2="rescolor"><option value="type">By residue type</option><option value="mono">One colour</option></select></div>
+     <div><label>Background</label><select data-d2="bg"><option value="light">White</option><option value="dark">Dark</option></select></div>
+     <div style="min-width:150px"><label>Font size <span id="d2fv">100%</span></label><input type="range" min="0.8" max="1.4" step="0.05" data-d2="font" value="1"></div>
+    </div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px">
+     <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-d2="rest" style="width:auto" checked>other pocket residues</label>
+     <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-d2="distlabels" style="width:auto" checked>distance labels</label>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+     <div><label>Hydrogen bond</label><input type="color" data-d2c="hbond" value="#2e9d4f"></div>
+     <div><label>Hydrophobic</label><input type="color" data-d2c="hydrophobic" value="#e38b1d"></div>
+     <div><label>Ionic</label><input type="color" data-d2c="ionic" value="#d8453d"></div>
+     <div><label>Pi stacking</label><input type="color" data-d2c="pi" value="#8a4fd6"></div>
+    </div>
+    <button class="btn ghost" id="d2reset" type="button" style="margin-top:8px">Reset diagram look</button>
+   </div>
    <div class="note" id="inote"></div></div>
  </div></div>
 </div></section>
@@ -312,12 +331,38 @@ html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
 </main></div>
 <script src="/vendor/3Dmol-min.js"></script>
 <script>
+// page-wide helpers first: the code below runs at load time and already needs them
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const J=async(u,b)=>{const r=await fetch(u,b===undefined?{}:{method:'POST',body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}return {ok:r.ok,j}};
+const D2DEF={rescolor:'type',bg:'light',font:1,rest:'on',distlabels:'on',
+  col:{hbond:'#2e9d4f',hydrophobic:'#e38b1d',ionic:'#d8453d',pi:'#8a4fd6'}};
+let D2=JSON.parse(JSON.stringify(D2DEF));
+function d2Query(){
+  const p=new URLSearchParams();
+  p.set('d_rescolor',D2.rescolor);p.set('d_bg',D2.bg);p.set('d_font',D2.font);
+  p.set('d_rest',D2.rest);p.set('d_distlabels',D2.distlabels);
+  Object.keys(D2.col).forEach(k=>p.set('d_col_'+k,D2.col[k]));
+  return p.toString()}
+function d2Sync(){
+  document.querySelectorAll('[data-d2]').forEach(e=>{const k=e.dataset.d2;
+    if(e.type==='checkbox')e.checked=D2[k]!=='off';else e.value=D2[k]});
+  document.querySelectorAll('[data-d2c]').forEach(e=>{e.value=D2.col[e.dataset.d2c]});
+  $('d2fv').textContent=Math.round((+D2.font||1)*100)+'%'}
+let __d2=null;
+function d2Apply(){clearTimeout(__d2);__d2=setTimeout(()=>{
+  J('/api/settings',{diagram:{rescolor:D2.rescolor,bg:D2.bg,font:D2.font,rest:D2.rest,distlabels:D2.distlabels,
+    col_hbond:D2.col.hbond,col_hydrophobic:D2.col.hydrophobic,col_ionic:D2.col.ionic,col_pi:D2.col.pi}});
+  if(curComp)openComp(curComp,curPose)},140)}
+document.querySelectorAll('[data-d2]').forEach(e=>{const k=e.dataset.d2;
+  const apply=()=>{D2[k]=e.type==='checkbox'?(e.checked?'on':'off'):(k==='font'?+e.value:e.value);d2Sync();d2Apply()};
+  e.oninput=apply;e.onchange=apply});
+document.querySelectorAll('[data-d2c]').forEach(e=>{e.oninput=()=>{D2.col[e.dataset.d2c]=e.value;d2Apply()}});
+$('d2reset').onclick=()=>{D2=JSON.parse(JSON.stringify(D2DEF));d2Sync();d2Apply()};
 const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surfopacity:100,pocket:0,cutdepth:0.8};
 let DISP=Object.assign({},DISPDEF);
 function applyTheme(t){document.documentElement.dataset.theme=(t==='light')?'light':'dark'}
-const $=id=>document.getElementById(id);let jid=null,timer=null,comps=[],chains=[],cinfo=null,pdbText=null,boxM='cocrystal',selRes=new Set(),boxRes=null,pockIdx=1,curComp=null,curPose=1,poseData=null,recText=null,diagData=null,v1=null,v3=null,v5=null,structCache=null,seqCache=null,ligCodes=null,ligCopy=null,pocketList=null,selPaint=new Set(),dragStart=null,dragMode=true,pepNote='';
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const J=async(u,b)=>{const r=await fetch(u,b===undefined?{}:{method:'POST',body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}return {ok:r.ok,j}};
+let jid=null,timer=null,comps=[],chains=[],cinfo=null,pdbText=null,boxM='cocrystal',selRes=new Set(),boxRes=null,pockIdx=1,curComp=null,curPose=1,poseData=null,recText=null,diagData=null,v1=null,v3=null,v5=null,structCache=null,seqCache=null,ligCodes=null,ligCopy=null,pocketList=null,selPaint=new Set(),dragStart=null,dragMode=true,pepNote='';
 function goto(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('hide',x.id!==p));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
  if(p==='p3')enterP3();if(p==='p4')summary();if(p==='pa')loadAbout();if(p==='ps')loadSettings()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>goto(b.dataset.p));
@@ -630,7 +675,7 @@ function legHTML(types){
 async function openComp(c,p){curComp=c;curPose=p;$('vt').textContent=c;
   const ps=poseData[c]||[];$('poselist').innerHTML=ps.map(x=>`<span class="pill ${x.pose===curPose?'on':''}" data-p="${x.pose}">Pose ${x.pose} | ${x.vina.toFixed(2)}</span>`).join('');
   document.querySelectorAll('#poselist .pill').forEach(e=>e.onclick=()=>openComp(c,+e.dataset.p));
-  const {ok,j}=await J(`/api/diagram?id=${jid}&compound=${encodeURIComponent(c)}&pose=${p}`);
+  const {ok,j}=await J(`/api/diagram?id=${jid}&compound=${encodeURIComponent(c)}&pose=${p}&${d2Query()}`);
   if(ok){diagData=j;$('d2').innerHTML=j.svg;const n={};j.interactions.forEach(i=>n[i.type]=(n[i.type]||0)+1);
    $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale circles are the other pocket residues (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.'}
   else {diagData=null;$('d2').innerHTML='<div class="note" style="padding:20px;color:#555">'+esc(j.error||'')+'</div>'}
@@ -660,10 +705,10 @@ function protStyleSpec(){
   return {cartoon:{color:(c&&c.color)||'#93a3c9',opacity:.42}}}
 function ligStyleSpec(){
   const cs=CARBON[DISP.lcarbon]||'greenCarbon';
-  if(DISP.lstyle==='ball')return {stick:{radius:.16,colorscheme:cs}};
+  if(DISP.lstyle==='ball')return {stick:{radius:.11,colorscheme:cs},sphere:{scale:.28,colorscheme:cs}};
   if(DISP.lstyle==='spheres')return {sphere:{scale:.3,colorscheme:cs}};
   if(DISP.lstyle==='lines')return {line:{linewidth:1.6,colorscheme:cs}};
-  return {stick:{radius:.26,colorscheme:cs}}}
+  return {stick:{radius:.15,colorscheme:cs}}}   // plain sticks: cylinders only, no atom balls
 function draw5(ent,keepView){
   const view=(keepView&&v5&&v5.getView)?Array.from(v5.getView()):null;
   v5=mkViewer('v5',bgColor());ligModel=null;v5.addModel(recText,'pdb');
@@ -680,9 +725,12 @@ function draw5(ent,keepView){
   // The pocket distance slider widens the thin-stick residues around the ligand. At 0 only the
   // residues that carry a detected contact are drawn, which is how this view has always looked.
   const pd=pocketDist()||(its0.length?0:4.2);
-  if(pd&&DISP.pstyle!=='hidden') pocketResidues(pd,contactKeys).forEach(g=>v5.addStyle({model:0,chain:g.chain,resi:g.resi},{stick:{radius:.09,colorscheme:'whiteCarbon',opacity:.95}}));
+  pocketStyled=new Set();
+  if(pd&&DISP.pstyle!=='hidden') pocketResidues(pd,contactKeys).forEach(g=>{
+    v5.addStyle({model:0,chain:g.chain,resi:g.resi},{stick:{radius:.09,colorscheme:'whiteCarbon',opacity:.95}});
+    pocketStyled.add(g.chain+'|'+g.resi)});
   v5.setStyle({model:m},ligStyleSpec());
-  if(DISP.lstyle!=='spheres')['N','O','S','P','F','Cl','Br'].forEach(el=>v5.addStyle({model:m,elem:el},{sphere:{scale:.26,colorscheme:CARBON[DISP.lcarbon]||'greenCarbon'}}));
+  if(DISP.lstyle==='ball'||DISP.lstyle==='spheres')['N','O','S','P','F','Cl','Br'].forEach(el=>v5.addStyle({model:m,elem:el},{sphere:{scale:DISP.lstyle==='spheres'?.3:.26,colorscheme:CARBON[DISP.lcarbon]||'greenCarbon'}}));
   const its=(diagData&&diagData.interactions)||[];const seen=new Set();
   its.forEach(i=>{const a=i.lpos,b=i.ppos,col=ICOL[i.type]||'#999';
     v5.addCylinder({start:{x:a[0],y:a[1],z:a[2]},end:{x:b[0],y:b[1],z:b[2]},radius:.065,color:col,dashed:true,fromCap:1,toCap:1});
@@ -693,6 +741,7 @@ function draw5(ent,keepView){
   if($('surf').checked){
     try{
       const ps=v5.addSurface($3Dmol.SurfaceType.VDW,{opacity:op,color:'#9fb4ff'},{model:0,within:{distance:9,sel:{model:m}}});
+      surfObj=ps;
       const done=()=>{if(view){v5.setView(view)}else{v5.zoomTo({model:m});v5.zoom(0.5)}applyClip(m);v5.render()};
       if(ps&&ps.then)ps.then(done);else setTimeout(done,80);
     }catch(e){console.warn('surface failed',e)}
@@ -765,19 +814,51 @@ function wheelGuard(){
       return}
     e.preventDefault()},{passive:false,capture:true})}
 function dispRedraw(){if(!v5)return;const e=curEnt();if(e)draw5(e,true)}
+// Sliders have to move the picture while the handle moves, not when it is let go. Each control has a
+// cheap live path (restyle the pocket residues, restyle the surface, move the clip plane) so nothing
+// is rebuilt and the camera never moves; the expensive full redraw stays on the release.
+let pocketStyled=new Set(), surfObj=null;
+function rafLive(fn){let q=false;return()=>{if(q)return;q=true;requestAnimationFrame(()=>{q=false;fn()})}}
+function contactKeysOf(){
+  const out=new Set(),seen=new Set();
+  ((diagData&&diagData.interactions)||[]).forEach(i=>{
+    const resi=parseInt(String(i.res).replace(/\D/g,''),10),k=(i.chain||'')+'|'+resi;
+    if(resi&&!seen.has(k)){seen.add(k);out.add(k)}});
+  return out}
+function livePocketSticks(){
+  if(!v5)return;
+  const contacts=contactKeysOf(),pst=protStyleSpec();
+  if(pocketStyled.size&&pst){
+    const by={};pocketStyled.forEach(k=>{const[c,r]=k.split('|');(by[c]=by[c]||[]).push(+r)});
+    Object.keys(by).forEach(c=>{const sel={model:0,resi:by[c]};if(c)sel.chain=c;v5.setStyle(sel,pst)})}
+  pocketStyled=new Set();
+  const its0=(diagData&&diagData.interactions)||[];
+  const pd=pocketDist()||(its0.length?0:4.2);
+  if(pd&&DISP.pstyle!=='hidden')pocketResidues(pd,contacts).forEach(g=>{
+    v5.addStyle({model:0,chain:g.chain,resi:g.resi},{stick:{radius:.09,colorscheme:'whiteCarbon',opacity:.95}});
+    pocketStyled.add(g.chain+'|'+g.resi)});
+  v5.render()}
+function liveSurfaceOpacity(){
+  if(!v5)return;
+  const op=Math.max(0.1,Math.min(1,(DISP.surfopacity||100)/100));
+  try{if(v5.setSurfaceMaterialStyle)v5.setSurfaceMaterialStyle({model:0},{opacity:op,color:'#9fb4ff'})}catch(e){}
+  v5.render()}
 document.querySelectorAll('[data-d]').forEach(el=>{
   const k=el.dataset.d;
   if(k==='surfopacity'){
-    el.oninput=()=>{$('opv').textContent=el.value+'%'};
-    el.onchange=()=>{DISP[k]=+el.value;saveDisplay();dispRedraw()};
+    const live=rafLive(()=>{DISP[k]=+el.value;liveSurfaceOpacity()});
+    el.oninput=()=>{$('opv').textContent=el.value+'%';live()};
+    el.onchange=()=>{DISP[k]=+el.value;liveSurfaceOpacity();saveDisplay()};
     return}
   if(k==='pocket'){
-    el.oninput=()=>{$('pkv').textContent=pocketLabel(+el.value)};
-    el.onchange=()=>{DISP[k]=pocketValue(+el.value);saveDisplay();dispSync();dispRedraw()};
+    const live=rafLive(()=>{DISP[k]=pocketValue(+el.value);livePocketSticks()});
+    el.oninput=()=>{$('pkv').textContent=pocketLabel(+el.value);live()};
+    el.onchange=()=>{DISP[k]=pocketValue(+el.value);livePocketSticks();dispSync();saveDisplay()};
     return}
   if(k==='cutdepth'){
-    el.oninput=()=>{$('cdv').textContent=(+el.value).toFixed(1)+' Å'};
-    el.onchange=()=>{DISP[k]=+el.value;if(!$('cut').checked)$('cut').checked=true;saveDisplay();dispSync();
+    const live=rafLive(()=>{DISP[k]=+el.value;if(v5){applyClip(ligModel);v5.render()}});
+    el.oninput=()=>{$('cdv').textContent=(+el.value).toFixed(1)+' Å';live()};
+    el.onchange=()=>{DISP[k]=+el.value;if(!$('cut').checked)$('cut').checked=true;dispSync();saveDisplay();
       if(v5){applyClip(ligModel);v5.render()}};
     return}
   el.onchange=()=>{DISP[k]=el.value;dispSync();saveDisplay();dispRedraw()};
@@ -862,5 +943,10 @@ async function loadAbout(){const {j}=await J('/api/about');
   $('aboutbody').innerHTML=`<p><b>${esc(j.app)}</b> version ${esc(j.version)}<br>Vina: ${esc(j.vina)}<br>Python ${esc(j.python)}; `+Object.entries(j.libs||{}).map(([k,v])=>esc(k)+' '+esc(v)).join(', ')+`</p><pre style="max-height:none">${esc(j.about_md)}</pre>`}
 J('/api/about').then(r=>$('verlbl').textContent='v'+r.j.version);
 J('/api/settings').then(r=>{if(!r.ok)return;const st=r.j.settings||{};
-  DISP=Object.assign({},DISPDEF,st.display||{});applyTheme(st.theme);dispSync()}).catch(()=>{});
+  DISP=Object.assign({},DISPDEF,st.display||{});applyTheme(st.theme);dispSync();
+  const dg=st.diagram||{};
+  D2=Object.assign({},D2DEF,{rescolor:dg.rescolor||'type',bg:dg.bg||'light',font:dg.font||1,
+    rest:dg.rest||'on',distlabels:dg.distlabels||'on'});
+  D2.col={hbond:dg.col_hbond||D2DEF.col.hbond,hydrophobic:dg.col_hydrophobic||D2DEF.col.hydrophobic,
+    ionic:dg.col_ionic||D2DEF.col.ionic,pi:dg.col_pi||D2DEF.col.pi};d2Sync()}).catch(()=>{});
 </script></body></html>
