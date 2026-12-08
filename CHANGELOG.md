@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.8.1
+From his test of 1.8.0.
+
+- Changing a colour can no longer hang the program or lose a run. A colour change now only repaints the
+  2D diagram: the 3D view is not rebuilt, the drawing is re-used so a colour change takes about a
+  millisecond, and a redraw that fails keeps the previous picture on screen instead of clearing it.
+- A finished run is reloaded from disk when the program starts, so closing or restarting the window no
+  longer loses the results: the Results page shows the last run again.
+- The 2D diagram keeps every circle clear of every label. Each label's text box is measured, and no
+  circle may touch another circle or another label's text at any font size. A label that would collide
+  moves outward along its own leader line, and the layout widens when it has to.
+- The results table follows the selected pose: it shows that pose's row, its Vina score and its own
+  polar-contact and clash counts, in step with the pose buttons, the 3D view and the 2D diagram. LE and
+  key-residue recovery are computed for the best pose only, so they are left blank on the other poses.
+
 ## 1.8.0
 From his test of 1.7.0.
 

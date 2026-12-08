@@ -376,11 +376,27 @@ function d2Sync(){
     if(e.type==='checkbox')e.checked=D2[k]!=='off';else e.value=D2[k]});
   document.querySelectorAll('[data-d2c]').forEach(e=>{e.value=D2.col[e.dataset.d2c]});
   $('d2fv').textContent=Math.round((+D2.font||1)*100)+'%'}
-let __d2=null;
+let __d2=null,__d2tok=0;
 function d2Apply(){clearTimeout(__d2);__d2=setTimeout(()=>{
   J('/api/settings',{diagram:{rescolor:D2.rescolor,bg:D2.bg,font:D2.font,rest:D2.rest,distlabels:D2.distlabels,
-    col_hbond:D2.col.hbond,col_hydrophobic:D2.col.hydrophobic,col_ionic:D2.col.ionic,col_pi:D2.col.pi}});
-  if(curComp)openComp(curComp,curPose)},140)}
+    col_hbond:D2.col.hbond,col_hydrophobic:D2.col.hydrophobic,col_ionic:D2.col.ionic,col_pi:D2.col.pi}}).catch(()=>{});
+  refreshDiagram()},140)}
+async function refreshDiagram(){
+  if(!jid||!curComp)return;
+  const tok=++__d2tok;
+  try{
+    const {ok,j}=await J(`/api/diagram?id=${jid}&compound=${encodeURIComponent(curComp)}&pose=${curPose}&${d2Query()}`);
+    if(tok!==__d2tok)return;
+    if(!ok||!j||!j.svg){d2Note('The 2D diagram could not be redrawn, so the previous one is still shown. Your results are not affected.');return}
+    diagData=j;$('d2').innerHTML=j.svg;
+    const n={};j.interactions.forEach(i=>n[i.type]=(n[i.type]||0)+1);
+    $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale circles are the other pocket residues (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.';
+    const types=[...new Set(j.interactions.map(i=>i.type))].sort((a,b)=>Object.keys(ICOL).indexOf(a)-Object.keys(ICOL).indexOf(b));
+    $('leg5').innerHTML=legHTML(types);
+    const e=$('d2err');if(e)e.textContent='';
+  }catch(err){d2Note('The 2D diagram could not be redrawn, so the previous one is still shown. Your results are not affected.');console.error('2D redraw failed:',err)}
+}
+function d2Note(msg){let el=$('d2err');if(!el){el=document.createElement('div');el.id='d2err';el.className='note';el.style.margin='4px 0 0';$('d2').parentElement.insertBefore(el,$('d2').nextSibling)}el.textContent=msg}
 document.querySelectorAll('[data-d2]').forEach(e=>{const k=e.dataset.d2;
   const apply=()=>{D2[k]=e.type==='checkbox'?(e.checked?'on':'off'):(k==='font'?+e.value:e.value);d2Sync();d2Apply()};
   e.oninput=apply;e.onchange=apply});
@@ -391,7 +407,12 @@ let DISP=Object.assign({},DISPDEF);
 function applyTheme(t){document.documentElement.dataset.theme=(t==='light')?'light':'dark'}
 let jid=null,timer=null,comps=[],chains=[],cinfo=null,pdbText=null,boxM='cocrystal',selRes=new Set(),boxRes=null,pockIdx=1,curComp=null,curPose=1,poseData=null,recText=null,diagData=null,v1=null,v3=null,v5=null,structCache=null,seqCache=null,ligCodes=null,ligCopy=null,pocketList=null,selPaint=new Set(),dragStart=null,dragMode=true,pepNote='';
 function goto(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('hide',x.id!==p));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
+ if(p==='p5'&&jid&&!__resShown&&$('resbody').classList.contains('hide')){__resShown=true;show()}
  if(p==='p3')enterP3();if(p==='p4')summary();if(p==='pa')loadAbout();if(p==='ps')loadSettings()}
+let __resShown=false;
+// a finished run from an earlier session is still on disk: keep its id so Results can show it again
+(async()=>{try{const {j}=await J('/api/jobs');const done=(j||[]).filter(x=>x.state==='finished').sort((a,b)=>b.id.localeCompare(a.id));
+ if(!jid&&done.length){jid=done[0].id}}catch(e){}})();
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>goto(b.dataset.p));
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>goto(b.dataset.go));
 function renderC(){
@@ -423,7 +444,18 @@ $('addtxt').onclick=async()=>{const t=$('lib').value;if(!t.trim())return;await p
 $('ex').onclick=async()=>{const t=(await J('/api/example')).j.library;await parse({text:t})};
 $('files').onchange=async e=>{const fs=[];for(const f of e.target.files)fs.push({name:f.name,text:await f.text()});await parse({files:fs});e.target.value=''};
 $('clear').onclick=()=>{comps=[];renderC()};
-function mkViewer(id,bg){const el=$(id);el.innerHTML='';return $3Dmol.createViewer(el,{backgroundColor:bg||'#0a0f1e'})}
+function mkViewer(id,bg){const el=$(id);
+  if(id!=='v5'){el.innerHTML='';return $3Dmol.createViewer(el,{backgroundColor:bg||'#0a0f1e'})}
+  // the 3D panel builds the new picture on top of the old one and only removes the old one when the
+  // new one is ready, so a failed redraw leaves the previous view on screen
+  [...el.children].forEach(c=>{if(c.id!=='clipbadge'&&!c.classList.contains('v3dhost'))c.style.visibility='hidden'});
+  const host=document.createElement('div');host.className='v3dhost';
+  host.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;z-index:1';
+  el.appendChild(host);
+  const v=$3Dmol.createViewer(host,{backgroundColor:bg||'#0a0f1e'});v.__host=host;return v}
+function commitViewer(v){const el=$('v5');if(!v||!v.__host)return;
+  [...el.children].forEach(c=>{if(c!==v.__host&&c.id!=='clipbadge')c.remove()});
+  v.__host.style.position='relative';v.__host.style.zIndex='0'}
 const $3Dmol=window['$3Dmol']||window['3Dmol'];
 let pdbExample=false;
 function pdbBody(){const b={pdb:$('pdb').value};if(pdbText)b.pdb_text=pdbText;else if(pdbExample&&$('pdb').value.toUpperCase()==='3PTB')b.pdb='example';return b}
@@ -674,7 +706,7 @@ async function poll(){
    await show();if(s.state==='finished')goto('p5')}
   else if(s.state==='running'&&pct===0&&s.log.some(l=>l.includes('validating')))$('pt').textContent+=' | validating...'}
 async function show(){
-  const {j:r}=await J('/api/results?id='+jid);const v=r.validation;
+  const {j:r}=await J('/api/results?id='+jid);const v=r.validation;__resShown=true;
   if(r.selftest){const ok=v&&v.protocol_validated;$('stres').innerHTML=ok?`<div class="alert a-ok">Stability check passed: known protein 3PTB, re-docking RMSD ${v.redock_top_rmsd} &Aring; (limit 2). Vina: ${esc((await J('/api/about')).j.vina)}.</div>`:'<div class="alert a-bad">Stability check FAILED. Do not use the program for real work until this is fixed. Send the technical log to your instructor.</div>'}
   if(!v&&!r.ranked.length)return;
   $('noresult').classList.add('hide');$('resbody').classList.remove('hide');
@@ -684,10 +716,7 @@ async function show(){
    if(v.box_note)h+=`<div class="alert a-warn">${esc(v.box_note)}</div>`}
   $('valbox').innerHTML=h;
   $('kv').innerHTML=v?`<div><b>${esc(v.target)}</b><span>Target</span></div><div><b>${v.redock_top_rmsd??'-'}</b><span>RMSD (&Aring;)</span></div><div><b>${r.ranked.length}</b><span>Compounds ranked</span></div>`:'';
-  const cols=['rank','compound','vina','score','le','key_recovery','polar_contacts','clashes'];
-  const names={rank:'Rank',compound:'Compound',vina:'Vina (kcal/mol)',score:'Composite',le:'LE',key_recovery:'Key-res.',polar_contacts:'Polar',clashes:'Clashes'};
-  $('tbl').innerHTML=r.ranked.length?'<tr>'+cols.map(c=>`<th>${names[c]}</th>`).join('')+'</tr>'+r.ranked.map(x=>'<tr data-c="'+esc(x.compound)+'" data-p="'+x.pose+'">'+cols.map(c=>`<td class="${c=='vina'?'sc':''}">${esc(x[c]??'')}</td>`).join('')+'</tr>').join(''):'';
-  document.querySelectorAll('#tbl tr[data-c]').forEach(tr=>tr.onclick=()=>{document.querySelectorAll('#tbl tr').forEach(x=>x.classList.remove('sel'));tr.classList.add('sel');openComp(tr.dataset.c,+tr.dataset.p)});
+  rankRows=r.ranked||[];renderTable();
   intData=null;$('tabbox').classList.add('hide');$('repbox').classList.add('hide');
   $('zip').href='/api/zip?id='+jid;$('fcsv').href='/api/file?id='+jid+'&name=ranked.csv';$('fpdb').href='/api/file?id='+jid+'&name=best_poses.pdb';
   poseData=(await J('/api/poses?id='+jid)).j;recText=await (await fetch('/api/receptor?id='+jid)).text();
@@ -706,7 +735,23 @@ function buildEntries(){const box=$('entrylist');if(!box)return;
   box.querySelectorAll('.erow').forEach(r=>r.onclick=()=>openComp(r.dataset.c,+r.dataset.p));
   if(curComp)markEntry(curComp,curPose)}
 function markEntry(c,p){document.querySelectorAll('#entrylist .erow').forEach(r=>r.classList.toggle('on',r.dataset.c===c&&+r.dataset.p===p))}
-async function openComp(c,p){curComp=c;curPose=p;markEntry(c,p);$('vt').textContent=c;
+let rankRows=[];
+// the table follows the selected pose: its own row, its own Vina score and its own counts. LE and
+// key-residue recovery are computed for the best pose only, so they stay blank for the other poses.
+function renderTable(){
+  const cols=['rank','compound','pose','vina','score','le','key_recovery','polar_contacts','clashes'];
+  const names={rank:'Rank',compound:'Compound',pose:'Pose',vina:'Vina (kcal/mol)',score:'Composite',le:'LE',key_recovery:'Key-res.',polar_contacts:'Polar',clashes:'Clashes'};
+  const pd=poseData||{};
+  const body=rankRows.map(x=>{
+    const sel=(x.compound===curComp);const row=Object.assign({},x);
+    if(sel){const pp=(pd[x.compound]||[]).find(y=>+y.pose===+curPose);
+      if(pp){row.pose=pp.pose;row.vina=(+pp.vina).toFixed(2);row.score=pp.score;row.polar_contacts=pp.polar_contacts;row.clashes=pp.clashes;
+        if(+pp.pose!==+x.pose){row.le='';row.key_recovery=''}}}
+    return '<tr data-c="'+esc(x.compound)+'" data-p="'+row.pose+'"'+(sel?' class="sel"':'')+'>'+cols.map(c=>`<td class="${c=='vina'?'sc':''}">${esc(row[c]??'')}</td>`).join('')+'</tr>'}).join('');
+  $('tbl').innerHTML=rankRows.length?'<tr>'+cols.map(c=>`<th>${names[c]}</th>`).join('')+'</tr>'+body:'';
+  document.querySelectorAll('#tbl tr[data-c]').forEach(tr=>tr.onclick=()=>openComp(tr.dataset.c,+tr.dataset.p));
+}
+async function openComp(c,p){curComp=c;curPose=p;markEntry(c,p);$('vt').textContent=c;if(rankRows.length)renderTable();
   const ps=poseData[c]||[];$('poselist').innerHTML=ps.map(x=>`<span class="pill ${x.pose===curPose?'on':''}" data-p="${x.pose}">Pose ${x.pose} | ${x.vina.toFixed(2)}</span>`).join('');
   document.querySelectorAll('#poselist .pill').forEach(e=>e.onclick=()=>openComp(c,+e.dataset.p));
   const {ok,j}=await J(`/api/diagram?id=${jid}&compound=${encodeURIComponent(c)}&pose=${p}&${d2Query()}`);
@@ -768,6 +813,17 @@ function ligStyleSpec(){
   if(DISP.lstyle==='lines')return {line:{linewidth:1.6,colorscheme:cs}};
   return {stick:{radius:.22,colorscheme:cs}}}   // plain sticks: cylinders only, no atom balls
 function draw5(ent,keepView){
+  const prev=v5, prevCss=(prev&&prev.__host)?prev.__host.style.cssText:'';let bad=null;
+  try{_draw5(ent,keepView);commitViewer(v5);const e=$('v5err');if(e)e.textContent='';return}
+  catch(err){bad=v5;v5=prev;
+    try{if(bad&&bad.__host&&bad.__host.parentElement)bad.__host.remove()}catch(e){}
+    try{if(v5&&v5.__host){v5.__host.style.cssText=prevCss;if(v5.resize)v5.resize();if(v5.render)v5.render()}}catch(e){}
+    [...$('v5').children].forEach(c=>{c.style.visibility=''});
+    let el=$('v5err');if(!el){el=document.createElement('div');el.id='v5err';el.className='note';el.style.marginTop='6px';$('v5').parentElement.insertBefore(el,$('v5').nextSibling)}
+    el.textContent='The 3D view could not be redrawn, so the previous view is still shown. Your results are not affected.';
+    console.error('3D redraw failed:',err)}
+}
+function _draw5(ent,keepView){
   const view=(keepView&&v5&&v5.getView)?Array.from(v5.getView()):null;
   v5=mkViewer('v5',bgColor());ligModel=null;v5.addModel(recText,'pdb');
   const pst=protStyleSpec();if(pst)v5.setStyle({model:0,hetflag:false},pst);

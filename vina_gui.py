@@ -561,9 +561,27 @@ def results(jid):
     res["unvalidated"] = os.path.exists(os.path.join(j["out"], "UNVALIDATED.txt"))
     return res
 
+_DIAG_CACHE = {}
+_GEOM_KEYS = ("bg", "font", "rest", "distlabels", "rescolor")
+
+
 def diagram(jid, comp, pose, opts=None):
+    """The 2D diagram. Geometry does not depend on the colours, so a colour change re-uses the last
+    picture for the same pose and only swaps the colours: changing a colour can never be slow, and it
+    can never fail on a picture that was already drawn."""
     from rdkit import Chem
     import avw_analysis as A
+    o = dict(opts or {})
+    gkey = (jid, comp, pose) + tuple(str(o.get(k, "")) for k in _GEOM_KEYS)
+    want = {k: o.get("col_" + k) for k in A.COLORS}
+    hit = _DIAG_CACHE.get(gkey)
+    if hit:
+        svg, inter, used = hit
+        for k, v in want.items():
+            if not (isinstance(v, str) and v.startswith("#") and len(v) in (4, 7)): continue
+            if used.get(k) and used[k] != v: svg = svg.replace(used[k], v)
+            used[k] = v
+        return {"svg": svg, "interactions": inter}
     j = JOBS[jid]; store = json.loads(rd(j, "poses.json") or "{}")
     if comp not in store: raise ValueError("Compound not found in this run")
     ent = next((x for x in store[comp] if x["pose"] == pose), None)
@@ -571,6 +589,12 @@ def diagram(jid, comp, pose, opts=None):
     mol = Chem.MolFromMolBlock(ent["mol"])
     prot = [l for l in (rd(j, "receptor_used.pdb") or "").splitlines() if l.startswith("ATOM")]
     svg, inter = A.diagram_svg(mol, prot, f"{comp}, pose {pose}  (Vina {ent['vina']:.2f} kcal/mol)", opts)
+    used = {}
+    for k in A.COLORS:
+        v = want.get(k)
+        used[k] = v if (isinstance(v, str) and v.startswith("#") and len(v) in (4, 7)) else A.COLORS[k]
+    _DIAG_CACHE[gkey] = (svg, inter, used)
+    while len(_DIAG_CACHE) > 12: _DIAG_CACHE.pop(next(iter(_DIAG_CACHE)))
     return {"svg": svg, "interactions": inter}
 
 def interactions_table(jid):
@@ -734,8 +758,37 @@ class H(BaseHTTPRequestHandler):
         except Exception as e: return self._send(500, {"error": f"Unexpected error: {e}"})
         self._send(404, {"error": "not found"})
 
+def restore_last_job():
+    """Bring the newest finished run back into memory when the program starts, so closing or
+    restarting the window never loses a finished result: the Results page is still there."""
+    try:
+        cands = []
+        for name in os.listdir(RUNS):
+            base = os.path.join(RUNS, name)
+            if not os.path.isdir(base): continue
+            if not os.path.isfile(os.path.join(base, "results", "ranked.csv")): continue
+            cands.append(name)
+        cands.sort(reverse=True)
+        if not cands: return None
+        jid = cands[0]
+        if jid in JOBS: return jid
+        base = os.path.join(RUNS, jid)
+        out = os.path.join(base, "results")
+        rows = 0
+        try: rows = max(0, len(list(csv.DictReader(open(os.path.join(out, "ranked.csv"), encoding="utf-8")))))
+        except Exception: pass
+        JOBS[jid] = {"id": jid, "state": "finished", "log": ["[restored] this run was finished in an earlier session and is still on disk"],
+                     "total": rows, "done": rows, "out": out, "base": base, "target": "earlier run",
+                     "started": os.path.getmtime(base), "code": 0, "selftest": False, "elapsed": 0, "restored": True}
+        return jid
+    except Exception as e:
+        print("could not restore the last run:", e, flush=True)
+        return None
+
+
 def make_server():
     os.makedirs(RUNS, exist_ok=True)
+    restore_last_job()
     for port in range(PORT, PORT + 20):
         try: return ThreadingHTTPServer(("127.0.0.1", port), H), port
         except OSError: continue

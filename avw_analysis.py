@@ -418,17 +418,114 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                 place(p, p["r"], ap); place(q, q["r"], aq)
             if done: break
         if not done: break
-    # ---- nothing may sit outside the picture: pull every circle (and with it its label) inside a
-    #      margin of one radius plus a few pixels, whatever the font size does to the radius
-    MARG = RAD + 12.0
-    for sp in spots:
-        sp["x"] = min(max(sp["x"], MARG), W - MARG)
-        sp["y"] = min(max(sp["y"], MARG), H - MARG)
     def label_fs(text, base):
         """Shrink a label until it fits inside its circle."""
         w = 0.58 * base * max(1, len(text))
         lim = 2 * RAD * 0.86
         return base if w <= lim else max(6.0, base * lim / w)
+
+    # ---- real collision avoidance. Each label is a circle with a text box inside it, so the space a
+    #      label really needs is the box, not the circle: measure the text, then keep every circle from
+    #      touching any other circle OR any other label's text, push labels out along their own ray, and
+    #      only as a last resort turn them a little. Nothing is clamped onto a neighbour any more.
+    def _label_of(sp):
+        return _res_label(sp["rn"], sp["num"], sp["ch"])
+
+    def _box_of(sp):
+        w = 0.62 * sp["tfs"] * max(1, len(sp["label"])); h = 1.15 * sp["tfs"]
+        return (sp["x"] - w / 2.0, sp["y"] - h / 2.0, sp["x"] + w / 2.0, sp["y"] + h / 2.0)
+
+    def _circle_box_gap(cx, cy, r, b):
+        dx = max(b[0] - cx, 0.0, cx - b[2]); dy = max(b[1] - cy, 0.0, cy - b[3])
+        return math.hypot(dx, dy) - r
+
+    def _worst(spots, boxes_extra=()):
+        """0.0 means nothing overlaps. Anything positive is the depth of the worst overlap."""
+        bad = 0.0
+        for i, p in enumerate(spots):
+            for j, q in enumerate(spots):
+                if i == j: continue
+                g = _circle_box_gap(p["x"], p["y"], RAD, _box_of(q))
+                if g < 4.0: bad = max(bad, 4.0 - g)
+            for b in boxes_extra:
+                g = _circle_box_gap(p["x"], p["y"], RAD, b)
+                if g < 4.0: bad = max(bad, 4.0 - g)
+        for i in range(len(spots)):
+            for j in range(i + 1, len(spots)):
+                d = math.hypot(spots[j]["x"] - spots[i]["x"], spots[j]["y"] - spots[i]["y"])
+                need = spots[i]["rl"] + spots[j]["rl"] + 6.0
+                if d < need: bad = max(bad, need - d)
+        return bad
+
+    for sp in spots:
+        sp["label"] = _label_of(sp)
+        sp["tfs"] = label_fs(sp["label"], 13.5 * FS if sp["kind"] == "inter" else 10.5 * FS)
+        _w = 0.62 * sp["tfs"] * max(1, len(sp["label"])); _h = 1.15 * sp["tfs"]
+        sp["rl"] = max(RAD, math.hypot(_w / 2.0, _h / 2.0))
+
+    def _shove(sp, ux, uy, push):
+        """Move one label away, outward along its own ray when that is the way it is being pushed."""
+        before = (sp["x"], sp["y"])
+        rx, ry = math.cos(sp["a"]), math.sin(sp["a"])
+        if (ux * rx + uy * ry) > 0.15:
+            place(sp, sp["r"] + push, sp["a"])
+        else:
+            sp["x"] += ux * push; sp["y"] += uy * push
+            sp["r"] = math.hypot(sp["x"] - LC[0], sp["y"] - LC[1])
+            sp["a"] = math.atan2(sp["y"] - LC[1], sp["x"] - LC[0])
+        return (sp["x"], sp["y"]) != before
+
+    def _inside(sp):
+        return (RAD + 4.0 <= sp["x"] <= W - RAD - 4.0) and (RAD + 4.0 <= sp["y"] <= H - RAD - 4.0)
+
+    def _fit(spots, grow=1.0):
+        for _round in range(7):
+            for _ in range(500):
+                moved = False
+                for i in range(len(spots)):
+                    for j in range(i + 1, len(spots)):
+                        p, q = spots[i], spots[j]
+                        need = p["rl"] + q["rl"] + 6.0
+                        dx, dy = q["x"] - p["x"], q["y"] - p["y"]
+                        d = math.hypot(dx, dy) or 1e-6
+                        if d >= need: continue
+                        ux, uy = dx / d, dy / d
+                        push = (need - d) / 2.0 + 0.5
+                        if _shove(p, -ux, -uy, push): moved = True
+                        if _shove(q, ux, uy, push): moved = True
+                if not moved: break
+            # keep every label inside the picture by sliding it back along its own ray, never by
+            # clamping x and y onto a neighbour
+            for sp in spots:
+                for _ in range(80):
+                    if _inside(sp): break
+                    if sp["r"] <= 6.0: break
+                    place(sp, sp["r"] - 5.0, sp["a"])
+            if _worst(spots) <= 0.0: return True
+            # still tight: give the whole layout more room and try again
+            for sp in spots:
+                place(sp, sp["r"] * (1.0 + 0.05 * grow), sp["a"])
+        return _worst(spots) <= 0.0
+
+    def _even_ring(spots):
+        """Guaranteed fallback: equal angles at a radius large enough that no two labels can touch.
+        The pocket layout is kept whenever it can be made clean; this is only the last resort."""
+        n = len(spots)
+        if n < 2: return
+        maxrl = max(sp["rl"] for sp in spots)
+        r_need = maxrl / max(1e-6, math.sin(math.pi / max(n, 3))) + 10.0
+        base = min(sp["a"] for sp in spots)
+        for i, sp in enumerate(spots):
+            r = max(r_need, sp["r"])
+            r = min(r, max(sp["hi"], r_need))
+            place(sp, r, base + i * 2.0 * math.pi / n)
+            for _ in range(120):                      # slide in along the ray if it left the picture
+                if _inside(sp): break
+                place(sp, sp["r"] - 5.0, sp["a"])
+
+    if not _fit(spots):
+        _even_ring(spots)
+        _fit(spots)
     body = []
     def clip_start(cx, cy, ax, ay):
         """The leader line starts on the ligand atom itself. Only a stretch that would run over the
@@ -448,7 +545,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         if s["kind"] != "inter": continue
         cx, cy = s["x"], s["y"]; ch, rs, its, best0 = s["ch"], s["rs"], s["its"], s["best"]
         kinds = sorted({i["type"] for i in its}, key=lambda t: list(COLORS).index(t))
-        rn = s["rn"]; label = _res_label(rn, s["num"], ch)
+        rn = s["rn"]; label = s["label"]; _lfs = s["tfs"]
         for ki, kind in enumerate(kinds):
             ii = [i for i in its if i["type"] == kind]; best = min(ii, key=lambda i: i["dist"])
             p = px[best["lig_atom"]]
@@ -462,16 +559,29 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
             dash = ' stroke-dasharray="6,4"' if kind in ("hbond", "pi") else ' stroke-dasharray="2,3"' if kind == "hydrophobic" else ""
             body.append(f'<line x1="{sx+ox:.1f}" y1="{sy+oy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{COL[kind]}" stroke-width="3"{dash} opacity="0.95"/>')
             if SHOW_DIST and kind in ("hbond", "ionic"):
-                mx, my = cx - ux * (RAD + 20) + ox, cy - uy * (RAD + 20) + oy
-                body.append(f'<text x="{mx:.1f}" y="{my-3:.1f}" font-size="{12*FS:.1f}" fill="{COL[kind]}" text-anchor="middle" font-family="Arial" stroke="{BG}" stroke-width="2.4" paint-order="stroke">{best["dist"]:.1f}</text>')
+                dtxt = f'{best["dist"]:.1f}'; dfs = 12 * FS
+                dw = 0.62 * dfs * len(dtxt); dh = 1.15 * dfs
+                pos = None
+                for off_ in (20.0, 30.0, 42.0, 56.0, 70.0):      # slide it out until it is clear
+                    mx, my = cx - ux * (RAD + off_) + ox, cy - uy * (RAD + off_) + oy
+                    b = (mx - dw / 2.0, my - 3 - dh / 2.0, mx + dw / 2.0, my - 3 + dh / 2.0)
+                    if b[0] < 2 or b[1] < 2 or b[2] > W - 2 or b[3] > H - 2: continue
+                    if any(_circle_box_gap(p["x"], p["y"], RAD, b) < 3.0 for p in spots): continue
+                    if any((abs(p["x"] - (b[0] + b[2]) / 2.0) < (b[2] - b[0]) / 2.0 + 0.62 * p["tfs"] * len(p["label"]) / 2.0
+                            and abs(p["y"] - (b[1] + b[3]) / 2.0) < (b[3] - b[1]) / 2.0 + 1.15 * p["tfs"] / 2.0) for p in spots
+                           if p is not s): continue
+                    pos = (mx, my); break
+                if pos:
+                    mx, my = pos
+                    body.append(f'<text x="{mx:.1f}" y="{my-3:.1f}" font-size="{dfs:.1f}" fill="{COL[kind]}" text-anchor="middle" font-family="Arial" stroke="{BG}" stroke-width="2.4" paint-order="stroke">{dtxt}</text>')
         fill = COL[kinds[0]] if INTERCOL else rescol(rn)   # by interaction type, or by residue type
         body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{RAD:.1f}" fill="{fill}" stroke="#4a4f5c" stroke-width="1.6"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*label_fs(label, 13.5*FS):.1f}" font-size="{label_fs(label, 13.5*FS):.1f}" font-weight="bold" text-anchor="middle" fill="{TX}" font-family="Arial" stroke="{BG}" stroke-width="3" paint-order="stroke">{label}</text>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="bold" text-anchor="middle" fill="{TX}" font-family="Arial" stroke="{BG}" stroke-width="3" paint-order="stroke">{label}</text>')
     # ---- the rest of the pocket: same geometry-driven placement, drawn smaller and dashed
     for s in spots:
         if s["kind"] != "rest" or not SHOW_REST: continue
         cx, cy = s["x"], s["y"]
-        rl = _res_label(s["rn"], s["num"], s["ch"]); rfs = label_fs(rl, 10.5*FS)
+        rl = s["label"]; rfs = s["tfs"]
         body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{RAD:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.45" stroke="#8d97ab" stroke-width="1.2" stroke-dasharray="3,2"/>')
         body.append(f'<text x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{SUB}" font-family="Arial" stroke="{BG}" stroke-width="2.6" paint-order="stroke">{rl}</text>')
     # ---- legend
