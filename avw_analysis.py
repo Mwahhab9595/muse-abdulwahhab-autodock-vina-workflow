@@ -262,7 +262,14 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     pocket = pocket_residues(mol, prot_lines, 5.5)
     m2 = Chem.Mol(mol); m2.RemoveAllConformers(); AllChem.Compute2DCoords(m2)
     W, H = 1000, 840
-    R2 = (W / 2 - 30, H / 2 - 58)          # outer ring: the rest of the pocket
+    # the title at the top and the legend at the bottom are part of the picture, so no label may be
+    # placed where they are: the usable area starts below the title and stops above the legend
+    _present = [k for k in COLORS if any(i["type"] == k for i in inter)]
+    _rows = len(_present) + (1 if (pocket and SHOW_REST) else 0)
+    TOP = 36.0
+    LEGH = 10.0 + 19.0 * _rows + 6.0
+    HUSE = H - LEGH
+    R2 = (W / 2 - 30, (TOP + HUSE) / 2 - 20)          # outer ring: the rest of the pocket
     R1 = (R2[0] - 108, R2[1] - 100)        # inner ring: residues that interact
     def draw(pad):
         dr = rdMolDraw2D.MolDraw2DSVG(W, H)
@@ -440,11 +447,11 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         return math.hypot(dx, dy) - r
 
     def _worst(spots, boxes_extra=()):
-        """0.0 means nothing overlaps and nothing is off the picture."""
+        """0.0 means nothing overlaps and nothing is off the usable part of the picture."""
         bad = 0.0
         for p_ in spots:
             over = max(RAD + 4.0 - p_["x"], p_["x"] - (W - RAD - 4.0),
-                       RAD + 4.0 - p_["y"], p_["y"] - (H - RAD - 4.0), 0.0)
+                       TOP + RAD + 4.0 - p_["y"], p_["y"] - (HUSE - RAD - 4.0), 0.0)
             if over > 0.0: bad = max(bad, over)
         for i, p in enumerate(spots):
             for j, q in enumerate(spots):
@@ -480,7 +487,8 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         return (sp["x"], sp["y"]) != before
 
     def _inside(sp):
-        return (RAD + 4.0 <= sp["x"] <= W - RAD - 4.0) and (RAD + 4.0 <= sp["y"] <= H - RAD - 4.0)
+        return ((RAD + 4.0 <= sp["x"] <= W - RAD - 4.0)
+                and (TOP + RAD + 4.0 <= sp["y"] <= HUSE - RAD - 4.0))
 
     def _fit(spots, grow=1.0):
         for _round in range(7):
