@@ -440,8 +440,12 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         return math.hypot(dx, dy) - r
 
     def _worst(spots, boxes_extra=()):
-        """0.0 means nothing overlaps. Anything positive is the depth of the worst overlap."""
+        """0.0 means nothing overlaps and nothing is off the picture."""
         bad = 0.0
+        for p_ in spots:
+            over = max(RAD + 4.0 - p_["x"], p_["x"] - (W - RAD - 4.0),
+                       RAD + 4.0 - p_["y"], p_["y"] - (H - RAD - 4.0), 0.0)
+            if over > 0.0: bad = max(bad, over)
         for i, p in enumerate(spots):
             for j, q in enumerate(spots):
                 if i == j: continue
@@ -526,6 +530,12 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     if not _fit(spots):
         _even_ring(spots)
         _fit(spots)
+    for sp in spots:                                  # last word: nothing may hang off the picture
+        for _ in range(200):
+            if _inside(sp): break
+            if sp["r"] <= 4.0: break
+            place(sp, sp["r"] - 4.0, sp["a"])
+    _fit(spots)
     body = []
     def clip_start(cx, cy, ax, ay):
         """The leader line starts on the ligand atom itself. Only a stretch that would run over the
