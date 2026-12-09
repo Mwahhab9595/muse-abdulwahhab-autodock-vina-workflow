@@ -505,7 +505,13 @@ def main(argv=None):
         lib.insert(0, {"name": a.ref_name + " (control)", "smiles": a.ref_smiles})
     rows, best_blocks, best_mols, all_pose_rows = [], {}, {}, []
     pose_store = {}
+    # The Stop button asks for a clean stop by writing this file; it is checked between compounds, so
+    # the compound that is already being docked always finishes and keeps its result.
+    stop_file = os.path.join(a.out, ".stop_requested")
     for it in lib:
+        if os.path.exists(stop_file):
+            log("stop requested: the current compound is done, no new compound is started")
+            break
         nm, smi = it["name"], it["smiles"]
         log("docking", nm)
         try:
@@ -543,6 +549,10 @@ def main(argv=None):
     ok = [r for r in rows if "error" not in r]
     ok.sort(key=lambda r: -r["score"])
     for i, r in enumerate(ok): r["rank"] = i + 1
+    if os.path.exists(stop_file):
+        log(f"stopped by you: {len(ok)} of {len(lib)} compound(s) docked, their results are saved")
+        try: os.remove(stop_file)
+        except OSError: pass
 
     # ---- outputs
     cols = ["rank", "compound", "pose", "score", "vina", "vina_top_pose", "le", "key_recovery",

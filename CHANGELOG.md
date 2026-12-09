@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.2
+From his test of 1.8.1.
+
+- Stopping a run is now two short buttons beside Start docking, under a small "Stop:" label: After current and Now.
+- After current finishes the compound being docked, saves its result, and starts nothing new. While it waits the
+  button shows the progress (for example "Stopping: 3 of 6"), and the run ends as Stopped with every finished
+  compound included in the results.
+- Now ends the run immediately, in the warning colour. The compound being docked is lost; the compounds that
+  already finished stay in the results.
+- Each button has a tooltip with the longer explanation.
+
 ## 1.8.1
 From his test of 1.8.0.
 

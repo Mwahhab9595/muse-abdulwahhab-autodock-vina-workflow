@@ -154,7 +154,7 @@ def save_settings(p):
     return s
 
 def active_job():
-    return next((j for j in JOBS.values() if j["state"] == "running"), None)
+    return next((j for j in JOBS.values() if j["state"] in ("running", "stopping")), None)
 
 # ------------------------------------------------------------------ friendly errors
 def friendly(code_text):
@@ -532,10 +532,15 @@ def run_proc(job, cmd):
             line = line.replace(job["out"], "results").replace(os.path.expanduser("~"), "~")
             if line: job["log"].append(line)
         proc.wait(); job["code"] = proc.returncode
-        if job["state"] != "cancelled": job["state"] = "finished" if proc.returncode == 0 else "failed"
+        if job["state"] not in ("cancelled", "stopping"):
+            job["state"] = "finished" if proc.returncode == 0 else "failed"
+        elif job["state"] == "stopping":
+            job["state"] = "stopped" if proc.returncode == 0 else "failed"
     except Exception as e:
         job["log"].append(f"ERROR: {e}"); job["state"] = "failed"
     job["ended"] = time.time()
+    try: os.remove(os.path.join(job["out"], ".stop_requested"))     # a hard stop leaves the request behind
+    except OSError: pass
 
 def status(jid):
     j = JOBS.get(jid)
@@ -752,8 +757,21 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/settings": return self._send(200, {"settings": save_settings(p)})
             if u.path == "/api/cancel":
                 j = JOBS.get(p.get("id"))
-                if j and j["state"] == "running": j["state"] = "cancelled"; j["proc"].terminate()
-                return self._send(200, {"ok": True})
+                mode = str(p.get("mode") or "soft").strip().lower()
+                if j and j["state"] in ("running", "stopping"):
+                    if mode == "now":
+                        # "Stop now": kill it immediately, the compound in flight is lost on purpose
+                        j["state"] = "cancelled"
+                        try: j["proc"].terminate()
+                        except Exception as e: j["log"].append(f"could not stop the run: {e}")
+                        return self._send(200, {"ok": True, "mode": "now"})
+                    if j["state"] == "running":
+                        # "Stop after this compound": let the compound being docked finish and keep it
+                        j["state"] = "stopping"; j["stop_requested"] = True
+                        try: open(os.path.join(j["out"], ".stop_requested"), "w").write("stop\n")
+                        except Exception as e: j["log"].append(f"could not write the stop request: {e}")
+                    return self._send(200, {"ok": True, "mode": "after_current"})
+                return self._send(200, {"ok": True, "mode": "idle"})
         except ValueError as e: return self._send(400, {"error": str(e)})
         except Exception as e: return self._send(500, {"error": f"Unexpected error: {e}"})
         self._send(404, {"error": "not found"})

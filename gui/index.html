@@ -26,7 +26,8 @@ textarea{min-height:150px;font-family:Consolas,monospace;font-size:12px;directio
 .btn{border:0;border-radius:12px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer;color:#fff;background:linear-gradient(135deg,var(--ac),var(--ac2));text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn.ghost{background:var(--card2);border:1px solid var(--line);color:var(--tx);font-weight:500;padding:7px 12px;font-size:12px}
-.btn.stop{background:var(--bad)}
+.btn.stop{background:var(--bad);padding:7px 12px;font-size:12px}
+.stoplab{font-weight:600;font-size:13px;color:var(--tx);margin-right:-4px}
 .chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:var(--mut)}.chk input{width:auto}
 .bar{height:10px;border-radius:99px;background:var(--card2);overflow:hidden;margin:10px 0}
 .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ac),var(--ac2));transition:none}
@@ -229,7 +230,7 @@ html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
 <section class="page hide" id="p4"><div class="card">
  <h2>4. Run</h2>
  <div id="summary" class="note"></div>
- <div style="margin:12px 0;display:flex;gap:10px"><button class="btn" id="go">Start docking</button><button class="btn stop hide" id="stop">Stop</button></div>
+ <div style="margin:12px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn" id="go">Start docking</button><span class="stoplab hide" id="stoplab">Stop:</span><button class="btn ghost hide" id="stopsoft" title="Stop after this compound: the compound being docked now finishes and its result is saved, and no new compound is started.">After current</button><button class="btn stop hide" id="stophard" title="Stop now: ends the run immediately. The compound being docked is lost; every compound that already finished is kept in the results.">Now</button></div>
  <div class="alert a-bad hide" id="errbox"></div>
  <h2>Progress <span id="st" class="badge b-warn">Ready</span></h2>
  <div class="bar"><i id="pb"></i></div><div class="note" id="pt">No run started yet.</div>
@@ -691,19 +692,30 @@ $('go').onclick=async()=>{
   if(boxM==='manual'){const x=boxPayload();b.box_center=x.center;b.box_size=x.size}
   const {ok,j}=await J('/api/run',b);if(!ok){showErr(j.error);return}
   startPoll(j.id)};
-function startPoll(id){jid=id;$('go').disabled=true;$('stop').classList.remove('hide');clearInterval(timer);timer=setInterval(poll,1500);poll()}
+function startPoll(id){jid=id;$('go').disabled=true;$('errbox').classList.add('hide');$('errbox').textContent='';$('stoplab').classList.remove('hide');$('stopsoft').classList.remove('hide');$('stophard').classList.remove('hide');
+  $('stopsoft').disabled=false;$('stopsoft').textContent='After current';clearInterval(timer);timer=setInterval(poll,1500);poll()}
 function showErr(m){$('errbox').classList.remove('hide');$('errbox').textContent=m}
-$('stop').onclick=()=>J('/api/cancel',{id:jid});
+$('stopsoft').onclick=async()=>{const {j}=await J('/api/cancel',{id:jid,mode:'soft'});
+  if(j&&j.mode==='after_current'){$('stopsoft').disabled=true;const m=$('pt').textContent.match(/compounds: (\d+)\/(\d+)/);$('stopsoft').textContent='Stopping: '+(m?m[1]+' of '+m[2]:'...');
+   $('pt').textContent='Stopping after the current compound. Its result will be saved.'}};
+$('stophard').onclick=async()=>{const {j}=await J('/api/cancel',{id:jid,mode:'now'});
+  if(j&&j.mode==='now'){$('stophard').disabled=true;$('stopsoft').disabled=true}};
 async function poll(){
   const {j:s}=await J('/api/status?id='+jid);
   const pct=s.total?Math.round(100*s.done/s.total):0;$('pb').style.width=(s.state==='finished'?100:pct)+'%';
-  const m={running:['b-run','Running'],finished:['b-ok','Finished'],failed:['b-bad','Failed / stopped'],cancelled:['b-warn','Stopped']}[s.state];
+  const m={running:['b-run','Running'],stopping:['b-warn','Stopping'],stopped:['b-warn','Stopped'],finished:['b-ok','Finished'],failed:['b-bad','Failed'],cancelled:['b-warn','Stopped now']}[s.state]||['b-run','Running'];
   $('st').className='badge '+m[0];$('st').textContent=m[1];
   $('pt').textContent=`${s.target} | compounds: ${s.done}/${s.total} | ${s.elapsed} s`;
   const L=$('log');L.textContent=s.log.join('\n')||'-';L.scrollTop=L.scrollHeight;
-  if(s.state!=='running'){clearInterval(timer);$('go').disabled=false;$('stop').classList.add('hide');
+  if(s.state==='stopping'){$('pt').textContent=`${s.target} | stopping after the current compound: ${s.done}/${s.total} | ${s.elapsed} s`;
+   $('stopsoft').textContent='Stopping: '+s.done+' of '+s.total;$('stopsoft').disabled=true}
+  if(s.state!=='running'&&s.state!=='stopping'){clearInterval(timer);$('go').disabled=false;
+   $('stoplab').classList.add('hide');$('stopsoft').classList.add('hide');$('stophard').classList.add('hide');
+   $('stopsoft').disabled=false;$('stophard').disabled=false;$('stopsoft').textContent='After current';
    if(s.state==='failed')showErr(s.friendly||'The run stopped with an error. Open the technical log below.');
-   await show();if(s.state==='finished')goto('p5')}
+   if(s.state==='stopped')showErr('You stopped this run. No new compound was started, and every compound that finished is included in the results below.');
+   if(s.state==='cancelled')showErr('You stopped this run immediately. The compound that was being docked was not saved; the compounds that had already finished are in the results below.');
+   await show();if(s.state==='finished'||s.state==='stopped'||s.state==='cancelled')goto('p5')}
   else if(s.state==='running'&&pct===0&&s.log.some(l=>l.includes('validating')))$('pt').textContent+=' | validating...'}
 async function show(){
   const {j:r}=await J('/api/results?id='+jid);const v=r.validation;__resShown=true;
