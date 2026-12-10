@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.9.0 (Muse edition)
+Phase 1 of the Muse fork (muse-abdulwahhab-autodock-vina-workflow). The original repository is untouched.
+
+- Security: every POST now requires a per-process CSRF token embedded in the page, plus an
+  Origin/Referer check for local hosts. A website open in the same browser can no longer drive
+  the local server. The Vina program path setting only accepts an existing executable whose
+  file name contains "vina", with no shell metacharacters.
+- New ADME & drug-likeness section (SwissADME-style, computed locally with RDKit):
+  bioavailability radar, Lipinski / Veber / Ghose / Egan / Muegge violations, MW, LogP, TPSA,
+  HBD/HBA, rotatable bonds, ESOL solubility estimate, rough GI-absorption and BBB estimates,
+  PAINS and Brenk alerts, synthetic accessibility, and structural toxicity alerts. Every
+  screen and export states plainly that these are rough estimates for triage and teaching,
+  not measured data. ADME results are exported as adme.csv with each run and in the ZIP.
+- Premium visual identity: modern font stack, gradient pill buttons with hover lift, soft
+  shadows, glassy cards, animated navigation, and ADME result cards with radar charts.
+  Dark and light themes both kept; no workflow step changed.
+- Tests: tests/test_adme_security.py (offline) covers descriptors, rules, toxicity alerts,
+  CSV shape, vina_path restriction and CSRF/origin checks.
+
 ## 1.8.2
 From his test of 1.8.1.
 

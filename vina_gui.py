@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Local server for Abdulwahhab Vina Workflow. Listens on 127.0.0.1 only.
 Started by app.py (window) or by `python app.py --browser`."""
-import csv, io, json, os, re, subprocess, sys, threading, time, zipfile
+import csv, hmac, io, json, os, re, secrets, subprocess, sys, threading, time, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -14,6 +14,7 @@ DATA = os.path.join(os.path.expanduser("~"), "AbdulwahhabVinaWorkflow")
 RUNS = os.path.join(DATA, "runs")
 SETTINGS_FILE = os.path.join(DATA, "settings.json")
 PORT = int(os.environ.get("AVW_PORT", "8765"))
+CSRF_TOKEN = secrets.token_urlsafe(32)  # per-process; embedded in the page, required on every POST
 JOBS = {}
 INT_CACHE = {}
 LOCK = threading.Lock()
@@ -141,7 +142,14 @@ def save_settings(p):
             s[k] = v
         elif k == "vina_path":
             v = str(v or "").strip()
-            if v and not os.path.isfile(v): raise ValueError("The Vina program path you entered does not exist")
+            if v:
+                # Only a real Vina executable may be configured: an existing file whose
+                # name contains "vina", with no shell metacharacters. This stops the
+                # settings endpoint being abused to point the engine at arbitrary programs.
+                if any(c in v for c in ';&|<>$`\"\'\n\r'): raise ValueError("The Vina program path contains characters that are not allowed")
+                if not os.path.isfile(v): raise ValueError("The Vina program path you entered does not exist")
+                if "vina" not in os.path.basename(v).lower(): raise ValueError("The Vina program path must point to a Vina executable (its file name must contain 'vina')")
+                if os.name != "nt" and not os.access(v, os.X_OK): raise ValueError("The Vina program file is not executable")
             s[k] = v
         else:
             try: v = type(d)(float(v)) if isinstance(d, float) else int(float(v))
@@ -472,6 +480,14 @@ def start_job(p):
         for c in comps:
             w.writerow([c.get("name"), c.get("smiles"), c.get("source", ""), c.get("level", ""), bool(c.get("accepted")),
                         " | ".join(c.get("warnings") or []), c.get("note", "")])
+    try:
+        import adme as _adme
+        _res = _adme.analyse([{"name": n, "smiles": sm} for n, sm in rows])
+        with open(os.path.join(base, "adme.csv"), "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=_adme.CSV_FIELDS); w.writeheader()
+            for r in _adme.csv_rows(_res): w.writerow(r)
+    except Exception as e:
+        pass  # ADME export must never block a docking run
     def num(k, cast=float):
         v = p.get(k); return cast(float(v)) if v not in (None, "") else st[k]
     exh = num("exhaustiveness", int)
@@ -564,6 +580,10 @@ def results(jid):
     if c: res["ranked"] = list(csv.DictReader(io.StringIO(c)))
     res["report"] = rd(j, "report.md") or ""
     res["unvalidated"] = os.path.exists(os.path.join(j["out"], "UNVALIDATED.txt"))
+    af = os.path.join(j["base"], "adme.csv")
+    if os.path.exists(af):
+        try: res["adme"] = list(csv.DictReader(open(af, encoding="utf-8")))
+        except Exception: res["adme"] = []
     return res
 
 _DIAG_CACHE = {}
@@ -646,8 +666,9 @@ def make_zip(jid):
         for r, _, fs in os.walk(j["out"]):
             for f in fs:
                 fp = os.path.join(r, f); z.write(fp, os.path.relpath(fp, j["out"]))
-        ic = os.path.join(j["base"], "input_check.csv")
-        if os.path.exists(ic): z.write(ic, "input_check.csv")
+        for extra in ("input_check.csv", "adme.csv"):
+            ic = os.path.join(j["base"], extra)
+            if os.path.exists(ic): z.write(ic, extra)
     return buf.getvalue()
 
 def check_update():
@@ -689,7 +710,11 @@ class H(BaseHTTPRequestHandler):
         if not self._local_ok(): return self._send(403, {"error": "forbidden"})
         u = urlparse(self.path); q = parse_qs(u.query); jid = (q.get("id") or [""])[0]
         try:
-            if u.path == "/": return self._send(200, open(os.path.join(HERE, "gui", "index.html"), encoding="utf-8").read(), "text/html; charset=utf-8")
+            if u.path == "/":
+                html = open(os.path.join(HERE, "gui", "index.html"), encoding="utf-8").read().replace("__AVW_CSRF_TOKEN__", CSRF_TOKEN)
+                return self._send(200, html, "text/html; charset=utf-8",
+                                  {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
+                                   "Referrer-Policy": "no-referrer"})
             if u.path.startswith("/vendor/"):
                 f = os.path.join(HERE, "gui", "vendor", os.path.basename(u.path))
                 if os.path.isfile(f): return self._send(200, open(f, "rb").read(), "application/javascript")
@@ -719,14 +744,26 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, make_zip(jid), "application/zip", {"Content-Disposition": f'attachment; filename="AVW_{jid}.zip"'})
             if u.path == "/api/file" and jid in JOBS:
                 n = (q.get("name") or [""])[0]
-                if n in ("ranked.csv", "report.md", "best_poses.pdb", "all_poses_audit.csv", "validation.json"):
-                    return self._send(200, rd(JOBS[jid], n) or "", "text/plain; charset=utf-8", {"Content-Disposition": f'attachment; filename="{n}"'})
+                if n in ("ranked.csv", "report.md", "best_poses.pdb", "all_poses_audit.csv", "validation.json", "adme.csv"):
+                    fp = os.path.join(JOBS[jid]["base"], n) if n == "adme.csv" else None
+                    body = open(fp, encoding="utf-8").read() if fp and os.path.exists(fp) else (rd(JOBS[jid], n) or "")
+                    return self._send(200, body, "text/plain; charset=utf-8", {"Content-Disposition": f'attachment; filename="{n}"'})
             if u.path == "/api/jobs": return self._send(200, [{"id": k, "state": v["state"], "target": v["target"]} for k, v in JOBS.items()])
         except ValueError as e: return self._send(400, {"error": str(e)})
         except Exception as e: return self._send(500, {"error": f"Unexpected error: {e}"})
         self._send(404, {"error": "not found"})
+    def _csrf_ok(self):
+        tok = self.headers.get("X-CSRF-Token") or ""
+        if not hmac.compare_digest(tok, CSRF_TOKEN): return False
+        for h in ("Origin", "Referer"):
+            v = self.headers.get(h)
+            if v:
+                host = urlparse(v).hostname or ""
+                if host not in ("localhost", "127.0.0.1"): return False
+        return True
     def do_POST(self):
         if not self._local_ok(): return self._send(403, {"error": "forbidden"})
+        if not self._csrf_ok(): return self._send(403, {"error": "forbidden: missing or invalid CSRF token / origin"})
         n = int(self.headers.get("Content-Length") or 0)
         if n > 40_000_000: return self._send(413, {"error": "That file is too large"})
         try: p = json.loads(self.rfile.read(n) or b"{}")
@@ -746,6 +783,11 @@ class H(BaseHTTPRequestHandler):
                 items = [(f.get("name"), f.get("text", "")) for f in (p.get("files") or [])]
                 if (p.get("text") or "").strip(): items.insert(0, (None, p["text"]))
                 return self._send(200, {"compounds": ligand_input.parse_many(items)})
+            if u.path == "/api/adme":
+                import adme
+                comps = p.get("compounds") or []
+                if len(comps) > 500: return self._send(400, {"error": "Maximum 500 compounds per ADME calculation"})
+                return self._send(200, {"results": adme.analyse(comps), "warning": adme.WARNING})
             if u.path == "/api/inspect": return self._send(200, inspect_structure(p.get("pdb"), p.get("pdb_text")))
             if u.path == "/api/structure":
                 text, _ = fetch_pdb_text(p.get("pdb"), p.get("pdb_text"))

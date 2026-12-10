@@ -1,7 +1,8 @@
 # Abdulwahhab Vina Workflow
 
 Local AutoDock Vina docking workflow: protein and ligand preparation, redocking validation (stops if it fails),
-multi-criteria pose review, 3D pose viewer, 2D interaction diagram, Excel/CSV, PDB and image export.
+multi-criteria pose review, 3D pose viewer, 2D interaction diagram, ADME & drug-likeness estimates
+(SwissADME-style, clearly labelled as estimates), Excel/CSV, PDB and image export.
 
 ## Windows (students)
 Download the release zip, extract it, double-click `AbdulwahhabVinaWorkflow.exe`. Nothing to install
