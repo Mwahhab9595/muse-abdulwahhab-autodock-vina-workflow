@@ -132,3 +132,27 @@ def test_updater_helper_backs_up_replaces_relaunches_and_rolls_back():
     assert "Move-Item $new $current" in script
     assert "Move-Item $backup $current" in script
     assert "Start-Process $current" in script
+
+
+def test_updater_progress_reports_percent_size_speed_eta_and_stages(tmp_path):
+    data = b"MZ" + b"x" * (2 * 1024 * 1024)
+    info, manifest, public = _signed_info(data)
+    events = []
+    updater.download_and_verify(info, str(tmp_path / "new.exe"),
+                                opener=_opener_for_update(manifest, data),
+                                public_key=public, progress=events.append)
+    stages = [e["stage"] for e in events]
+    assert stages[0] == "verifying_signature"
+    assert "downloading" in stages and stages[-1] == "verifying_checksum"
+    downloads = [e for e in events if e["stage"] == "downloading"]
+    assert downloads[0]["percent"] == 0 and downloads[-1]["percent"] == 100
+    assert downloads[-1]["downloaded"] == downloads[-1]["total"] == len(data)
+    assert downloads[-1]["speed"] > 0 and downloads[-1]["eta"] == 0
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    html = open(os.path.join(root, "gui", "index.html"), encoding="utf-8").read()
+    for token in ('id="updprog"', 'id="updbar"', "/api/update-progress",
+                  "fmtMB(p.downloaded)", "fmtMB(p.total)", "fmtMB(p.speed)",
+                  "Verifying update signature", "Verifying downloaded file",
+                  "Preparing replacement"):
+        assert token in html
+    assert vina_gui.update_progress()["stage"] in ("idle", "done", "error")

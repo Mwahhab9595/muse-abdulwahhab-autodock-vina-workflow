@@ -536,6 +536,79 @@ def _depiction_2d(mol):
     return candidates[0][2]
 
 
+def _kekulized_depiction(m2, pos3=None):
+    """Return a depiction copy whose aromatic rings use alternating double bonds.
+
+    RDKit kekulizes molecules that carry aromatic flags.  A PDB-derived pose can
+    instead arrive with every bond single and no aromatic flags; for a flat
+    5/6-membered C/N/O/S ring we search for the largest chemically valid set of
+    non-adjacent ring double bonds and let RDKit sanitization judge valence.
+    Non-aromatic systems with known bond orders are returned unchanged, so an
+    enol ring is never dressed up as aromatic.  Coordinates are preserved."""
+    from itertools import combinations
+    from rdkit import Chem, RDLogger
+    out = Chem.Mol(m2)
+    if any(a.GetIsAromatic() for a in out.GetAtoms()) or any(
+            b.GetBondType() == Chem.BondType.AROMATIC for b in out.GetBonds()):
+        try:
+            Chem.Kekulize(out, clearAromaticFlags=True)
+            return out
+        except Exception:
+            return Chem.Mol(m2)
+    if any(b.GetBondTypeAsDouble() > 1.0 for b in out.GetBonds()):
+        return out
+    if pos3 is None:
+        return out
+    rings = []
+    for ring in out.GetRingInfo().AtomRings():
+        if len(ring) not in (5, 6):
+            continue
+        if not all(out.GetAtomWithIdx(k).GetSymbol() in ("C", "N", "O", "S")
+                   and out.GetAtomWithIdx(k).GetDegree() <= 3 for k in ring):
+            continue
+        pts = np.asarray(pos3, float)[list(ring)]
+        if len(pts) != len(ring):
+            continue
+        sv = np.linalg.svd(pts - pts.mean(0), compute_uv=False)
+        if float(sv[2]) < 0.35:
+            rings.append(tuple(ring))
+    if not rings:
+        return out
+    ring_bonds = []
+    seen = set()
+    for ring in rings:
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            key = tuple(sorted((a, b)))
+            if key not in seen and out.GetBondBetweenAtoms(a, b) is not None:
+                seen.add(key); ring_bonds.append(key)
+    if not ring_bonds or len(ring_bonds) > 24:
+        return out
+    # Largest valid Kekule assignment first.  Adjacent double bonds in a ring
+    # and valence violations are rejected; fused rings share bonds naturally.
+    for count in range(len(ring_bonds), 0, -1):
+        for chosen in combinations(ring_bonds, count):
+            used = [a for bond in chosen for a in bond]
+            if len(set(used)) != len(used):
+                continue
+            if any(sum(1 for a, b in chosen if a in ring and b in ring) < 2
+                   for ring in rings):
+                continue
+            cand = Chem.RWMol(Chem.Mol(m2))
+            for a, b in chosen:
+                cand.GetBondBetweenAtoms(a, b).SetBondType(Chem.BondType.DOUBLE)
+            for atom in cand.GetAtoms():
+                atom.SetIsAromatic(False)
+            try:
+                RDLogger.DisableLog("rdApp.*")
+                Chem.SanitizeMol(cand, sanitizeOps=Chem.SanitizeFlags.SANITIZE_ALL ^ Chem.SanitizeFlags.SANITIZE_SETAROMATICITY)
+            except Exception:
+                continue
+            finally:
+                RDLogger.EnableLog("rdApp.*")
+            return cand.GetMol()
+    return out
+
+
 def diagram_svg(mol, prot_lines, title="", opts=None):
     """2D interaction diagram.
 
@@ -587,7 +660,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         return PAL["circle_polar"]
     inter = detect_interactions(mol, prot_lines)
     pocket = pocket_residues(mol, prot_lines, 5.5)
-    m2 = _depiction_2d(mol)
+    m2 = _kekulized_depiction(_depiction_2d(mol), mol.GetConformer().GetPositions())
     W, H = 1100, 860
     # the title at the top and the legend at the bottom are part of the picture, so no label may be
     # placed where they are: the usable area starts below the title and stops above the legend
@@ -694,28 +767,6 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         sp["rl"] = max(sp["lr"], math.hypot(_w / 2.0, _h / 2.0))
 
     body = []
-    if JOURNAL:
-        # Bond orders are only unknown when every bond arrived single (a PDB pose).
-        # If the molecule carries real bond orders, trust them: a flat enol ring in
-        # a tetracycline-like system is not aromatic and must not get the dashed
-        # aromatic polygon.
-        _orders_known = any(b.GetBondTypeAsDouble() > 1.0 for b in m2.GetBonds())
-        for ring in m2.GetRingInfo().AtomRings():
-            _arom = all(m2.GetAtomWithIdx(k).GetIsAromatic() for k in ring)
-            if not _arom and not _orders_known and len(ring) in (5, 6):
-                # PDB poses carry no bond orders, so an aromatic ring arrives as all-single
-                # bonds. A flat 5/6 ring of C/N/O/S atoms in the 3D pose is the honest
-                # signal (a saturated chair ring is not flat).
-                _p3 = pos3[list(ring)]
-                _sv = np.linalg.svd(_p3 - _p3.mean(0), compute_uv=False)
-                _arom = (all(m2.GetAtomWithIdx(k).GetSymbol() in ("C", "N", "O", "S")
-                             and m2.GetAtomWithIdx(k).GetDegree() <= 3 for k in ring)
-                         and float(_sv[2]) < 0.35)
-            if len(ring) >= 5 and _arom:
-                _pts = np.array([[px[k].x, px[k].y] for k in ring], float)
-                _c = _pts.mean(0); _in = _c + (_pts - _c) * 0.70
-                _poly = " ".join(f"{x:.1f},{y:.1f}" for x, y in _in)
-                body.append(f'<polygon data-aromatic-ring="1" points="{_poly}" fill="none" stroke="#8a8f98" stroke-width="1.6" stroke-dasharray="5,4"/>')
     placed_pills = []
     def clip_start(cx, cy, ax, ay):
         """The leader line starts on the ligand atom itself. Only a stretch that would run over the

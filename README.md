@@ -20,7 +20,7 @@ Set `AVW_VINA` to a Vina executable, or put it in `bin/` (`bin/vina_1.2.7_win.ex
 runs `--selftest` on both before publishing.
 
 ## Updates
-Updates are manual only: Settings > Check for updates reads the latest release of the repository named in `version.py`; nothing is checked on open and nothing installs automatically. In-app installation requires a valid Ed25519 signature on the release update manifest, verified against the public key embedded in the app, in addition to the EXE size and SHA-256 checks. This protects the update channel against a tampered EXE or manifest; it is not Windows Authenticode and does not by itself remove SmartScreen warnings.
+Updates are manual only: Settings > Check for updates reads the latest release of the repository named in `version.py`; nothing is checked on open and nothing installs automatically. During installation the app shows download percentage, downloaded/total size, speed and estimated time remaining, then verification and replacement stages. In-app installation requires a valid Ed25519 signature on the release update manifest, verified against the public key embedded in the app, in addition to the EXE size and SHA-256 checks. This protects the update channel against a tampered EXE or manifest; it is not Windows Authenticode and does not by itself remove SmartScreen warnings.
 
 ## License
 GPL-2.0 (see LICENSE) because Open Babel (GPL-2.0) is used. Third-party licenses: `ABOUT.md` and `licenses/`.
@@ -40,3 +40,5 @@ Docking scores are estimates; results need human review and experimental confirm
 
 
 PubChem name lookup uses the PubChem PUG REST service (NCBI/NLM) only when the user searches by compound name; fetched compounds are attributed in the interface as PubChem CID records.
+
+The 2D ligand orientation is fixed between poses because it is a structure depiction; residues, interactions and distances follow the selected pose. Aromatic rings use alternating double bonds only.

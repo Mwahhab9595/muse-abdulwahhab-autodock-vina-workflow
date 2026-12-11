@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.request
 
 import version
@@ -233,8 +234,16 @@ def fetch_signed_manifest(info, opener=None, public_key=None):
     return payload
 
 
-def download_and_verify(info, dest, opener=None, public_key=None):
+def _emit(progress, **state):
+    if progress:
+        try: progress(state)
+        except Exception: pass
+
+
+def download_and_verify(info, dest, opener=None, public_key=None, progress=None):
     # Signature first: no EXE bytes are trusted before the manifest verifies.
+    _emit(progress, stage="verifying_signature", percent=0, downloaded=0,
+          total=int(info.get("asset_size") or 0), speed=0, eta=None)
     payload = fetch_signed_manifest(info, opener=opener, public_key=public_key)
     url = info.get("download") or ""
     if not url.startswith("https://github.com/"):
@@ -242,6 +251,9 @@ def download_and_verify(info, dest, opener=None, public_key=None):
     req = urllib.request.Request(url, headers={"User-Agent": "AbdulwahhabVinaWorkflow/%s" % version.VERSION})
     digest = hashlib.sha256()
     total = 0
+    expected = int(payload["size"])
+    started = time.monotonic()
+    _emit(progress, stage="downloading", percent=0, downloaded=0, total=expected, speed=0, eta=None)
     try:
         with (opener or urllib.request.urlopen)(req, timeout=60) as r, open(dest, "wb") as f:
             while True:
@@ -253,12 +265,19 @@ def download_and_verify(info, dest, opener=None, public_key=None):
                     raise UpdateError("The downloaded update is unexpectedly large, so it was discarded.")
                 digest.update(chunk)
                 f.write(chunk)
+                elapsed = max(time.monotonic() - started, 0.001)
+                speed = total / elapsed
+                _emit(progress, stage="downloading",
+                      percent=min(100, round(100 * total / expected)) if expected else 0,
+                      downloaded=total, total=expected, speed=speed,
+                      eta=((expected - total) / speed if speed > 0 and total < expected else 0))
     except UpdateError:
         _remove(dest)
         raise
     except Exception:
         _remove(dest)
         raise UpdateError("The update download failed. Your current version was not changed.")
+    _emit(progress, stage="verifying_checksum", percent=100, downloaded=total, total=expected, speed=0, eta=0)
     if total != int(payload["size"]):
         _remove(dest)
         raise UpdateError("The update download was incomplete, so it was discarded. Your current version was not changed.")
@@ -301,7 +320,7 @@ def helper_script(pid, current_exe, new_exe):
     )
 
 
-def install(info=None, opener=None, runner=None, current_exe=None, pid=None):
+def install(info=None, opener=None, runner=None, current_exe=None, pid=None, progress=None):
     if not getattr(sys, "frozen", False) or os.name != "nt":
         raise UpdateError("Manual signed replacement works in the packaged Windows EXE. In this copy, download the new release from GitHub instead.")
     info = info or check(opener=opener)
@@ -311,7 +330,8 @@ def install(info=None, opener=None, runner=None, current_exe=None, pid=None):
     folder = os.path.dirname(current)
     new_exe = os.path.join(folder, ".AbdulwahhabVinaWorkflow-update.exe")
     script = os.path.join(folder, ".AbdulwahhabVinaWorkflow-update.ps1")
-    download_and_verify(info, new_exe, opener=opener)
+    download_and_verify(info, new_exe, opener=opener, progress=progress)
+    _emit(progress, stage="preparing_replacement", percent=100, downloaded=int(info.get("asset_size") or 0), total=int(info.get("asset_size") or 0), speed=0, eta=0)
     with open(script, "w", encoding="utf-8") as f:
         f.write(helper_script(pid or os.getpid(), current, new_exe))
     cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script]

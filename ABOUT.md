@@ -11,6 +11,8 @@ Important limits (please read)
 - Validation (redocking) supports but does not prove that results are reliable for your compounds.
 - Protein preparation is automatic and approximate: waters, ions and cofactors are removed; protonation
   states and tautomers of ligands are used as written. Check your system by eye.
+- The 2D ligand orientation is fixed between poses because it is a structure depiction; residues,
+  interactions and distances follow the selected pose. Aromatic rings use alternating double bonds only.
 - The 2D diagram and interaction lists come from simple distance and geometry rules (no angle check for
   hydrogen bonds). They look similar to Discovery Studio diagrams but are not identical to it.
 - Wet-lab or further computational confirmation is needed before scientific conclusions.

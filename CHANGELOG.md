@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.5.0 (Muse edition)
+- Any chosen 3D ligand colour now applies to the whole ligand by default.
+  Heteroatom element colours remain available only through the separate
+  "Carbon chosen; heteroatoms by element" colouring option.
+- 2D aromatic rings are drawn Kekule-style with alternating double bonds only;
+  the dashed inner aromatic polygon is removed, including for PDB-derived
+  all-single-bond poses where a flat aromatic ring can be inferred safely.
+- The Results page explains that 2D ligand orientation is fixed between poses
+  because it is a structure depiction, while residues, interactions and
+  distances follow the selected pose.
+- Manual update installation now shows 0-100% download progress with
+  downloaded/total size, speed and estimated time remaining, followed by
+  signature/checksum verification and replacement-preparation stages.
+
 ## 2.4.0 (Muse edition)
 - 3D ligand visibility fixed at the root: turning the pocket surface or its
   cut off now removes the clipping slab entirely (it previously clipped the

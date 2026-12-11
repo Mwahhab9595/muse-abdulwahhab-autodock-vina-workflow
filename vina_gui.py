@@ -18,8 +18,10 @@ CSRF_TOKEN = secrets.token_urlsafe(32)  # per-process; embedded in the page, req
 JOBS = {}
 INT_CACHE = {}
 LOCK = threading.Lock()
+UPDATE_LOCK = threading.Lock()
+UPDATE_PROGRESS = {"stage": "idle", "percent": 0, "downloaded": 0, "total": 0, "speed": 0, "eta": None, "active": False}
 DISPLAY_DEFAULTS = {"pstyle": "cartoon", "pcolor": "element", "pcolor1": "#93a3c9",
-                    "lstyle": "sticks", "lcarbon": "green",
+                    "lstyle": "sticks", "lcarbon": "green", "lcolormode": "all",
                     "bg": "navy", "bgcolor": "#0a0f1e",
                     "labels": "on", "distlabels": "on", "surftype": "vdw", "surfcolor": "#9fb4ff", "surfbyres": "off", "surfopacity": 38, "showprot": "on", "showlig": "on", "showinter": "on",
                     "pocket": 0.0, "cutdepth": 1.5}
@@ -27,6 +29,7 @@ DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "pcolor": ("element", "residue", "chain", "single"),
                    "lstyle": ("sticks", "ball", "spheres", "lines"),
                    "lcarbon": ("green", "white", "cyan", "magenta", "yellow", "orange", "purple", "blue"),
+                   "lcolormode": ("all", "element"),
                    "bg": ("navy", "white", "grey", "custom"),
                    "labels": ("on", "off"), "distlabels": ("on", "off"),
                    "showprot": ("on", "off"), "showlig": ("on", "off"), "showinter": ("on", "off")}
@@ -809,11 +812,29 @@ def check_update():
     except Exception:
         return {"current": version.VERSION, "error": "Could not check for updates (no internet, or no release has been published yet)."}
 
+def _set_update_progress(state):
+    with UPDATE_LOCK:
+        UPDATE_PROGRESS.update(state)
+        UPDATE_PROGRESS["active"] = state.get("stage") not in ("idle", "error", "done")
+
+def update_progress():
+    with UPDATE_LOCK:
+        return dict(UPDATE_PROGRESS)
+
 def install_update():
     import updater
     if active_job():
         raise ValueError("A docking run is in progress. Wait for it to finish before updating, so no result is lost.")
-    result = updater.install()
+    if update_progress().get("active"):
+        raise ValueError("An update download is already in progress.")
+    _set_update_progress({"stage": "starting", "percent": 0, "downloaded": 0, "total": 0, "speed": 0, "eta": None})
+    try:
+        result = updater.install(progress=_set_update_progress)
+    except Exception:
+        _set_update_progress({"stage": "error", "percent": 0, "speed": 0, "eta": None})
+        raise
+    _set_update_progress({"stage": "done" if result.get("updated") else "idle",
+                          "percent": 100 if result.get("updated") else 0, "speed": 0, "eta": 0})
     if result.get("updated"):
         # Give the browser time to receive this response, then exit so the
         # helper can replace the EXE and relaunch the new version.
@@ -859,6 +880,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/settings": return self._send(200, {"settings": load_settings(), "defaults": DEFAULTS, "limits": LIMITS})
             if u.path == "/api/about": return self._send(200, about())
             if u.path == "/api/update-check": return self._send(200, check_update())
+            if u.path == "/api/update-progress": return self._send(200, update_progress())
             if u.path == "/api/status":
                 s = status(jid); return self._send(200 if s else 404, s or {"error": "not found"})
             if u.path == "/api/results":

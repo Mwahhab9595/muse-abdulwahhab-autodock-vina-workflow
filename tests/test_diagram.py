@@ -242,7 +242,7 @@ def test_journal_panel_style_one_compound():
     assert 'data-style="journal"' in svg and 'r="28.0"' in svg  # small circles
     assert 'data-circle-line="1"' in svg and 'data-circle-line="2"' in svg
     assert ">ASP<" in svg and ">A:189<" in svg  # name, then chain:number
-    assert 'data-aromatic-ring="1"' in svg and 'stroke-dasharray="5,4"' in svg
+    assert 'data-aromatic-ring' not in svg  # Kekule double bonds only, no dashed inner polygon
     assert 'data-interaction-line="hbond"' in svg
     assert ">Interactions<" in svg and "Hydrogen bond" in svg  # legend below
     for colour in ("#35d435", "#a9df9b", "#b7e6a8"):
@@ -321,9 +321,8 @@ def test_weird_ring_diagrams_keep_circles_off_ligand_and_aromatic_honest():
                                      "labelformat": "upper"})
         ET.fromstring(svg)
         _assert_no_circle_over_ligand(svg)
-        # Dashed aromatic polygons only for genuinely aromatic rings: a flat enol
-        # ring must not be dressed up as aromatic.
-        assert svg.count('data-aromatic-ring="1"') == arom, name
+        # Aromatic rings are Kekule double bonds only: never a dashed inner polygon.
+        assert 'data-aromatic-ring' not in svg, name
 
 
 def test_circle_line_distance_customisation_and_gui_regressions():
@@ -357,3 +356,42 @@ def test_circle_line_distance_customisation_and_gui_regressions():
     for token in ('data-d2="circlesize"', 'data-d2="linewidth"', 'data-d2="distfont"',
                   'data-d2="distweight"', 'data-radar="fill"', 'Save radar SVG'):
         assert token in html
+
+
+def test_kekule_aromatic_rings_diverse_and_pdb_like():
+    from rdkit import Chem
+    cases = {
+        "benzene": ("c1ccccc1", 3), "pyridine": ("c1ccncc1", 3),
+        "furan": ("c1ccoc1", 2), "imidazole": ("c1c[nH]cn1", 2),
+        "naphthalene": ("c1ccc2ccccc2c1", 5), "indole": ("c1ccc2[nH]ccc2c1", 4),
+        "benzothiazole": ("c1ccc2scnc2c1", 4),
+    }
+    for name, (smi, doubles) in cases.items():
+        mol = _embedded(smi)
+        dep = A._kekulized_depiction(A._depiction_2d(mol), mol.GetConformer().GetPositions())
+        assert sum(b.GetBondTypeAsDouble() == 2 for b in dep.GetBonds()) == doubles, name
+        assert not any(a.GetIsAromatic() for a in dep.GetAtoms()), name
+        # PDB-like: every bond single, no aromatic flags, flat 3D ring.
+        q = Chem.RWMol(Chem.Mol(mol))
+        for b in q.GetBonds(): b.SetBondType(Chem.BondType.SINGLE)
+        for a in q.GetAtoms(): a.SetIsAromatic(False)
+        q = q.GetMol(); Chem.SanitizeMol(q)
+        dep = A._kekulized_depiction(A._depiction_2d(q), q.GetConformer().GetPositions())
+        assert sum(b.GetBondTypeAsDouble() == 2 for b in dep.GetBonds()) == doubles, name
+
+
+def test_whole_ligand_colour_and_fixed_2d_orientation_note():
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    html = open(os.path.join(here, "gui", "index.html"), encoding="utf-8").read()
+    assert "Ligand colour (whole ligand)" in html
+    assert 'data-d="lcolormode"' in html
+    assert "Chosen colour for whole ligand" in html
+    assert "Carbon chosen; heteroatoms by element" in html
+    assert "lcolormode:'all'" in html
+    assert "if(DISP.lcolormode!=='element')return chosen" in html
+    assert "2D ligand orientation is fixed for every pose" in html
+    assert "residues, interactions and distances follow the selected pose" in html
+    import vina_gui as G
+    assert G.DISPLAY_DEFAULTS["lcolormode"] == "all"
+    assert G.clean_display({"lcarbon": "magenta"})["lcolormode"] == "all"
+    assert G.clean_display({"lcarbon": "cyan", "lcolormode": "element"})["lcolormode"] == "element"
