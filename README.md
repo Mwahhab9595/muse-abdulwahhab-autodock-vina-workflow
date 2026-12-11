@@ -20,7 +20,7 @@ Set `AVW_VINA` to a Vina executable, or put it in `bin/` (`bin/vina_1.2.7_win.ex
 runs `--selftest` on both before publishing.
 
 ## Updates
-Settings > Check for updates reads the latest release of the repository named in `version.py`. Nothing installs automatically.
+Updates are manual only: Settings > Check for updates reads the latest release of the repository named in `version.py`; nothing is checked on open and nothing installs automatically. In-app installation requires a valid Ed25519 signature on the release update manifest, verified against the public key embedded in the app, in addition to the EXE size and SHA-256 checks. This protects the update channel against a tampered EXE or manifest; it is not Windows Authenticode and does not by itself remove SmartScreen warnings.
 
 ## License
 GPL-2.0 (see LICENSE) because Open Babel (GPL-2.0) is used. Third-party licenses: `ABOUT.md` and `licenses/`.

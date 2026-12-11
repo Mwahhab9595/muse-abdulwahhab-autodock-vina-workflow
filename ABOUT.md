@@ -3,7 +3,7 @@ Abdulwahhab Vina Workflow
 A local molecular docking workflow around AutoDock Vina with redocking validation,
 multi-criteria pose review, a 3D pose viewer and 2D interaction diagrams.
 Your structures and results stay on your computer. The internet is used only to
-download PDB files and to check for updates when you press the button.
+download PDB files, search PubChem when you ask, and check for updates only when you press the button in Settings. In-app updates must carry a valid digital signature verified by the app before replacement.
 
 Important limits (please read)
 ------------------------------

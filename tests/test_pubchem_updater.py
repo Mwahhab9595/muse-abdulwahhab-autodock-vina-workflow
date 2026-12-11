@@ -53,23 +53,76 @@ def test_settings_defaults_all_have_labels_or_are_hidden():
     assert "SL[k]||" in html
 
 
-def test_updater_download_verifies_digest_and_pe_header(tmp_path):
+def _signed_info(data, seed=b"s" * 32, version="9.9.9"):
+    payload = {"schema": 1, "repo": updater.version.REPO, "version": version,
+               "asset_name": updater.EXE_NAME, "size": len(data),
+               "sha256": hashlib.sha256(data).hexdigest()}
+    manifest = updater.sign_manifest(payload, seed)
+    info = {"latest": version, "download": "https://github.com/example/" + updater.EXE_NAME,
+            "manifest_download": "https://github.com/example/" + updater.MANIFEST_NAME,
+            "asset_size": len(data), "asset_digest": "sha256:" + payload["sha256"]}
+    return info, manifest, updater.ed25519_public_key(seed)
+
+
+def _opener_for_update(manifest, data):
+    def open_url(req, timeout=60):
+        url = req.full_url if hasattr(req, "full_url") else str(req)
+        return Resp(json.dumps(manifest).encode() if url.endswith(updater.MANIFEST_NAME) else data)
+    return open_url
+
+
+def test_ed25519_rfc8032_vector():
+    seed = bytes.fromhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+    public = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+    signature = bytes.fromhex(
+        "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
+        "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")
+    assert updater.ed25519_public_key(seed) == public
+    assert updater.ed25519_sign(seed, b"") == signature
+    assert updater.ed25519_verify(public, b"", signature)
+    assert not updater.ed25519_verify(public, b"tampered", signature)
+
+
+def test_updater_download_verifies_signed_manifest_and_pe_header(tmp_path):
     data = b"MZ" + b"x" * 100
-    info = {"download": "https://github.com/example/app.exe", "asset_size": len(data),
-            "asset_digest": "sha256:" + hashlib.sha256(data).hexdigest()}
+    info, manifest, public = _signed_info(data)
     dest = str(tmp_path / "new.exe")
-    out = updater.download_and_verify(info, dest, opener=lambda req, timeout=60: Resp(data))
-    assert out["size"] == len(data) and open(dest, "rb").read() == data
+    out = updater.download_and_verify(info, dest, opener=_opener_for_update(manifest, data), public_key=public)
+    assert out["signed"] and out["size"] == len(data) and open(dest, "rb").read() == data
 
 
-def test_updater_rejects_bad_digest_and_removes_file(tmp_path):
-    data = b"MZ" + b"x" * 10
-    info = {"download": "https://github.com/example/app.exe", "asset_size": len(data),
-            "asset_digest": "sha256:" + "0" * 64}
+def test_updater_rejects_tampered_manifest_and_exe(tmp_path):
+    data = b"MZ" + b"x" * 100
+    info, manifest, public = _signed_info(data)
+    manifest["payload"]["sha256"] = "0" * 64
     dest = str(tmp_path / "new.exe")
-    with pytest.raises(updater.UpdateError, match="checksum"):
-        updater.download_and_verify(info, dest, opener=lambda req, timeout=60: Resp(data))
+    with pytest.raises(updater.UpdateError, match="signature"):
+        updater.download_and_verify(info, dest, opener=_opener_for_update(manifest, data), public_key=public)
     assert not os.path.exists(dest)
+    info, manifest, public = _signed_info(data)
+    tampered = b"MZ" + b"y" * 100
+    with pytest.raises(updater.UpdateError, match="checksum"):
+        updater.download_and_verify(info, dest, opener=_opener_for_update(manifest, tampered), public_key=public)
+    assert not os.path.exists(dest)
+
+
+def test_updater_refuses_unsigned_release(tmp_path):
+    data = b"MZ" + b"x" * 10
+    info = {"latest": "9.9.9", "download": "https://github.com/example/" + updater.EXE_NAME,
+            "manifest_download": "", "asset_size": len(data)}
+    with pytest.raises(updater.UpdateError, match="no signed update manifest"):
+        updater.download_and_verify(info, str(tmp_path / "new.exe"),
+                                    opener=lambda req, timeout=60: Resp(data))
+
+
+def test_updates_are_manual_only_from_settings():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    html = open(os.path.join(root, "gui", "index.html"), encoding="utf-8").read()
+    assert "auto_update_check" not in html
+    assert "checkUpdates(false)" not in html
+    assert "Updates are manual only" in html
+    assert "$('upd').onclick" in html and "Install update now" in html
+    assert "auto_update_check" not in vina_gui.DEFAULTS
 
 
 def test_updater_helper_backs_up_replaces_relaunches_and_rolls_back():

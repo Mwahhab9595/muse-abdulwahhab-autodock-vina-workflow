@@ -75,14 +75,23 @@ jobs:
           Get-Content "selftest_onefile_stdout.txt","selftest_onefile_stderr.txt","$env:AVW_SELFTEST_OUT" -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "Single-file self-test failed: exit code $($p.ExitCode)" }
           if (-not (Select-String -Path "$env:AVW_SELFTEST_OUT" -Pattern "SELFTEST PASS" -Quiet -ErrorAction SilentlyContinue)) { throw "Single-file self-test did not report PASS" }
+      - name: Sign update manifest (private key stays in Actions secrets)
+        env: { AVW_UPDATE_SIGNING_KEY_B64: "${{ secrets.AVW_UPDATE_SIGNING_KEY_B64 }}" }
+        shell: bash
+        run: |
+          if [ -z "$AVW_UPDATE_SIGNING_KEY_B64" ]; then echo "Missing AVW_UPDATE_SIGNING_KEY_B64 secret; refusing unsigned release"; exit 1; fi
+          TAG="${{ inputs.tag }}"
+          if [ -n "$TAG" ]; then python tools/sign_update.py dist1/AbdulwahhabVinaWorkflow.exe --version "$TAG"; else python tools/sign_update.py dist1/AbdulwahhabVinaWorkflow.exe; fi
+          cat AbdulwahhabVinaWorkflow-update.json
       - uses: actions/upload-artifact@v4
         with:
           name: AbdulwahhabVinaWorkflow
           path: |
             AbdulwahhabVinaWorkflow-windows.zip
             dist1/AbdulwahhabVinaWorkflow.exe
+            AbdulwahhabVinaWorkflow-update.json
       - name: Publish release
         if: ${{ inputs.tag != '' }}
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "${{ inputs.tag }}" AbdulwahhabVinaWorkflow-windows.zip dist1/AbdulwahhabVinaWorkflow.exe --draft --title "${{ inputs.tag }}" --notes "Windows build (draft). Self-test passed on the build runner. Not yet tested on a real Windows PC."
+        run: gh release create "${{ inputs.tag }}" AbdulwahhabVinaWorkflow-windows.zip dist1/AbdulwahhabVinaWorkflow.exe AbdulwahhabVinaWorkflow-update.json --draft --title "${{ inputs.tag }}" --notes "Windows build. Self-test passed on the build runner. Updates are manual only from Settings and require a valid Ed25519-signed update manifest verified by the app. This is update signing, not Windows Authenticode, so SmartScreen may still warn."

@@ -1,26 +1,167 @@
-"""Safe in-app update for the packaged Windows EXE.
+"""Manual, signed in-app update for the packaged Windows EXE.
 
-The update is never silent: the user presses Install update.  The new EXE is
-downloaded beside the current one, size/digest/PE-header checked, then a small
-PowerShell helper waits for this process to exit, backs up the old EXE,
-replaces it, relaunches it, and restores the backup if replacement fails.
-Settings and results live in the user's AbdulwahhabVinaWorkflow folder, not
-beside the EXE, so they are not touched.
+Nothing is checked on open.  The user presses Check for updates, then
+Install update now.  Before replacement the app downloads the release
+update manifest, verifies its Ed25519 signature against the public key
+embedded below, and checks the EXE size and SHA-256 from that signed
+manifest.  A tampered EXE or manifest is refused.  This is update-channel
+signing, not Windows Authenticode: it does not remove SmartScreen warnings.
+
+The private signing key is never in this repository; release builds read it
+from the AVW_UPDATE_SIGNING_KEY_B64 GitHub Actions secret.
 """
+import base64
 import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
-import urllib.error
 import urllib.request
 
 import version
 
+MANIFEST_NAME = "AbdulwahhabVinaWorkflow-update.json"
+EXE_NAME = "AbdulwahhabVinaWorkflow.exe"
+# Ed25519 public key (raw 32 bytes, base64).  Public by design.
+UPDATE_PUBLIC_KEY_B64 = "aptSx3IgotHrzrq/LqbusRhzGRwX2e2vwO4XenPP1vU="
+
 
 class UpdateError(ValueError):
     pass
+
+
+# --- Ed25519 (RFC 8032), pure Python, verify in app / sign in release CI ---
+_P = 2 ** 255 - 19
+_Q = 2 ** 252 + 27742317777372353535851937790883648493
+_D = (-121665 * pow(121666, _P - 2, _P)) % _P
+_I = pow(2, (_P - 1) // 4, _P)
+
+
+def _sha512(data):
+    return hashlib.sha512(data).digest()
+
+
+def _decode_int(data):
+    return int.from_bytes(data, "little")
+
+
+def _decode_point(data):
+    if len(data) != 32:
+        raise ValueError("bad point length")
+    y = _decode_int(data) & ((1 << 255) - 1)
+    sign = (data[31] >> 7) & 1
+    if y >= _P:
+        raise ValueError("bad point")
+    # x^2 = (y^2 - 1) / (d y^2 + 1)
+    xx = (y * y - 1) * pow(_D * y * y + 1, _P - 2, _P) % _P
+    x = pow(xx, (_P + 3) // 8, _P)
+    if (x * x - xx) % _P != 0:
+        x = x * _I % _P
+    if (x * x - xx) % _P != 0:
+        raise ValueError("point not on curve")
+    if x % 2 != sign:
+        x = _P - x
+    return x, y
+
+
+def _encode_point(point):
+    x, y = point
+    bits = y | ((x & 1) << 255)
+    return bits.to_bytes(32, "little")
+
+
+def _add(p1, p2):
+    x1, y1 = p1
+    x2, y2 = p2
+    t = _D * x1 * x2 * y1 * y2 % _P
+    x = (x1 * y2 + x2 * y1) * pow(1 + t, _P - 2, _P) % _P
+    y = (y1 * y2 + x1 * x2) * pow(1 - t, _P - 2, _P) % _P
+    return x, y
+
+
+def _mul(point, scalar):
+    result = (0, 1)
+    addend = point
+    while scalar:
+        if scalar & 1:
+            result = _add(result, addend)
+        addend = _add(addend, addend)
+        scalar >>= 1
+    return result
+
+
+def _base_point():
+    # Standard Ed25519 base point, decoded from its compressed form.
+    return _decode_point(bytes.fromhex(
+        "5866666666666666666666666666666666666666666666666666666666666666"))
+
+
+def ed25519_public_key(seed):
+    if len(seed) != 32:
+        raise ValueError("Ed25519 seed must be 32 bytes")
+    h = _sha512(seed)
+    a = int.from_bytes(h[:32], "little")
+    a &= (1 << 254) - 8
+    a |= 1 << 254
+    return _encode_point(_mul(_base_point(), a))
+
+
+def ed25519_sign(seed, message):
+    if len(seed) != 32:
+        raise ValueError("Ed25519 seed must be 32 bytes")
+    h = _sha512(seed)
+    a = int.from_bytes(h[:32], "little")
+    a &= (1 << 254) - 8
+    a |= 1 << 254
+    public = _encode_point(_mul(_base_point(), a))
+    r = int.from_bytes(_sha512(h[32:] + message), "little") % _Q
+    r_point = _encode_point(_mul(_base_point(), r))
+    k = int.from_bytes(_sha512(r_point + public + message), "little") % _Q
+    s = (r + k * a) % _Q
+    return r_point + s.to_bytes(32, "little")
+
+
+def ed25519_verify(public_key, message, signature):
+    try:
+        if len(public_key) != 32 or len(signature) != 64:
+            return False
+        r_bytes, s_bytes = signature[:32], signature[32:]
+        s = _decode_int(s_bytes)
+        if s >= _Q:
+            return False
+        a_point = _decode_point(public_key)
+        r_point = _decode_point(r_bytes)
+        k = int.from_bytes(_sha512(r_bytes + public_key + message), "little") % _Q
+        return _mul(_base_point(), s) == _add(r_point, _mul(a_point, k))
+    except Exception:
+        return False
+
+
+def canonical_payload(payload):
+    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def sign_manifest(payload, seed):
+    return {"payload": payload,
+            "signature": base64.b64encode(ed25519_sign(seed, canonical_payload(payload))).decode("ascii")}
+
+
+def verify_manifest(manifest, public_key=None):
+    try:
+        payload = manifest["payload"]
+        signature = base64.b64decode(str(manifest["signature"]), validate=True)
+    except Exception:
+        raise UpdateError("The update signature is missing or unreadable, so it was refused. Your current version was not changed.")
+    key = public_key
+    if key is None:
+        try:
+            key = base64.b64decode(UPDATE_PUBLIC_KEY_B64, validate=True)
+        except Exception:
+            key = b""
+    if not ed25519_verify(key, canonical_payload(payload), signature):
+        raise UpdateError("The update signature did not verify, so it was refused. Your current version was not changed.")
+    return payload
 
 
 def _tuple(v):
@@ -43,7 +184,8 @@ def check(opener=None):
     data = _get_json("https://api.github.com/repos/%s/releases/latest" % version.REPO, opener)
     tag = str(data.get("tag_name") or "").lstrip("vV")
     assets = data.get("assets") or []
-    exe = next((a for a in assets if str(a.get("name", "")).lower().endswith(".exe")), None)
+    exe = next((a for a in assets if a.get("name") == EXE_NAME), None)
+    manifest = next((a for a in assets if a.get("name") == MANIFEST_NAME), None)
     return {
         "current": version.VERSION,
         "latest": tag,
@@ -53,12 +195,47 @@ def check(opener=None):
         "asset_name": (exe or {}).get("name") or "",
         "asset_size": int((exe or {}).get("size") or 0),
         "asset_digest": str((exe or {}).get("digest") or ""),
+        "manifest_download": (manifest or {}).get("browser_download_url") or "",
+        "signed": bool(manifest),
         "notes": str(data.get("body") or "")[:1500],
-        "can_install": bool(getattr(sys, "frozen", False) and os.name == "nt" and exe),
+        "can_install": bool(getattr(sys, "frozen", False) and os.name == "nt" and exe and manifest),
     }
 
 
-def download_and_verify(info, dest, opener=None):
+def fetch_signed_manifest(info, opener=None, public_key=None):
+    url = info.get("manifest_download") or ""
+    if not url.startswith("https://github.com/"):
+        raise UpdateError("This release has no signed update manifest, so in-app installation was refused. Your current version was not changed.")
+    req = urllib.request.Request(url, headers={"User-Agent": "AbdulwahhabVinaWorkflow/%s" % version.VERSION})
+    try:
+        with (opener or urllib.request.urlopen)(req, timeout=30) as r:
+            raw = r.read(1024 * 1024 + 1)
+    except Exception:
+        raise UpdateError("The signed update manifest could not be downloaded, so the update was refused. Your current version was not changed.")
+    if len(raw) > 1024 * 1024:
+        raise UpdateError("The signed update manifest is unexpectedly large, so it was refused. Your current version was not changed.")
+    try:
+        manifest = json.loads(raw.decode("utf-8"))
+    except Exception:
+        raise UpdateError("The signed update manifest is unreadable, so it was refused. Your current version was not changed.")
+    payload = verify_manifest(manifest, public_key=public_key)
+    expected = {
+        "schema": 1,
+        "repo": version.REPO,
+        "version": str(info.get("latest") or ""),
+        "asset_name": EXE_NAME,
+    }
+    for key, value in expected.items():
+        if payload.get(key) != value:
+            raise UpdateError("The signed update manifest does not match this release, so it was refused. Your current version was not changed.")
+    if int(payload.get("size") or 0) <= 0 or not re.fullmatch(r"[0-9a-f]{64}", str(payload.get("sha256") or "")):
+        raise UpdateError("The signed update manifest is incomplete, so it was refused. Your current version was not changed.")
+    return payload
+
+
+def download_and_verify(info, dest, opener=None, public_key=None):
+    # Signature first: no EXE bytes are trusted before the manifest verifies.
+    payload = fetch_signed_manifest(info, opener=opener, public_key=public_key)
     url = info.get("download") or ""
     if not url.startswith("https://github.com/"):
         raise UpdateError("The update download address is not a trusted GitHub release address.")
@@ -82,19 +259,17 @@ def download_and_verify(info, dest, opener=None):
     except Exception:
         _remove(dest)
         raise UpdateError("The update download failed. Your current version was not changed.")
-    expected_size = int(info.get("asset_size") or 0)
-    if expected_size and total != expected_size:
+    if total != int(payload["size"]):
         _remove(dest)
         raise UpdateError("The update download was incomplete, so it was discarded. Your current version was not changed.")
-    expected_digest = str(info.get("asset_digest") or "").lower()
-    if expected_digest.startswith("sha256:") and digest.hexdigest() != expected_digest[7:]:
+    if digest.hexdigest() != payload["sha256"]:
         _remove(dest)
-        raise UpdateError("The update checksum did not match GitHub, so it was discarded. Your current version was not changed.")
+        raise UpdateError("The update checksum did not match the signed manifest, so it was discarded. Your current version was not changed.")
     with open(dest, "rb") as f:
         if f.read(2) != b"MZ":
             _remove(dest)
             raise UpdateError("The downloaded update is not a Windows program, so it was discarded.")
-    return {"path": dest, "size": total, "sha256": digest.hexdigest()}
+    return {"path": dest, "size": total, "sha256": digest.hexdigest(), "signed": True}
 
 
 def _remove(path):
@@ -128,7 +303,7 @@ def helper_script(pid, current_exe, new_exe):
 
 def install(info=None, opener=None, runner=None, current_exe=None, pid=None):
     if not getattr(sys, "frozen", False) or os.name != "nt":
-        raise UpdateError("Automatic replacement works in the packaged Windows EXE. In this copy, download the new release from GitHub instead.")
+        raise UpdateError("Manual signed replacement works in the packaged Windows EXE. In this copy, download the new release from GitHub instead.")
     info = info or check(opener=opener)
     if not info.get("newer"):
         return {"ok": True, "updated": False, "message": "You already have the latest version (%s)." % version.VERSION}
@@ -147,4 +322,4 @@ def install(info=None, opener=None, runner=None, current_exe=None, pid=None):
         _remove(script)
         raise UpdateError("The update helper could not start. Your current version was not changed.")
     return {"ok": True, "updated": True, "latest": info.get("latest"),
-            "message": "Update downloaded and verified. The app will close, replace itself, and reopen."}
+            "message": "Signed update downloaded and verified. The app will close, replace itself, and reopen."}

@@ -44,10 +44,10 @@ DIAGRAM_DEFAULTS = {"style": "journal", "preset": "journal", "rescolor": "inter"
                     "col_hbond": "#35d435", "col_hydrophobic": "#a9df9b", "col_ionic": "#b678e8", "col_pi": "#f28bbd"}
 DEFAULTS = {"exhaustiveness": 8, "num_poses": 10, "seed": 42, "cpu": 0, "scoring": "vina", "energy_range": 3.0,
             "min_rmsd": 1.0, "padding": 5.0, "min_box": 20.0, "max_box": 40.0, "rmsd_cutoff": 2.0, "ph": 7.4,
-            "vina_path": "", "auto_update_check": 1, "keep_waters": 0, "keep_metals": 0, "ligand_ph": 0, "enumerate_tautomers": 0, "enumerate_stereoisomers": 0, "theme": "dark", "display": dict(DISPLAY_DEFAULTS), "diagram": dict(DIAGRAM_DEFAULTS)}
+            "vina_path": "", "keep_waters": 0, "keep_metals": 0, "ligand_ph": 0, "enumerate_tautomers": 0, "enumerate_stereoisomers": 0, "theme": "dark", "display": dict(DISPLAY_DEFAULTS), "diagram": dict(DIAGRAM_DEFAULTS)}
 LIMITS = {"exhaustiveness": (1, 128), "num_poses": (1, 20), "seed": (0, 2**31 - 1), "cpu": (0, 256),
           "energy_range": (0.5, 10), "min_rmsd": (0, 5), "padding": (0, 15), "min_box": (10, 60),
-          "max_box": (20, 60), "rmsd_cutoff": (0.5, 5), "ph": (4, 10), "keep_waters": (0, 1), "keep_metals": (0, 1), "ligand_ph": (0, 10), "enumerate_tautomers": (0, 1), "enumerate_stereoisomers": (0, 1), "auto_update_check": (0, 1)}
+          "max_box": (20, 60), "rmsd_cutoff": (0.5, 5), "ph": (4, 10), "keep_waters": (0, 1), "keep_metals": (0, 1), "ligand_ph": (0, 10), "enumerate_tautomers": (0, 1), "enumerate_stereoisomers": (0, 1)}
 
 def clean_diagram(v):
     """Validate the 2D diagram settings; anything unknown or out of range falls back to the default."""

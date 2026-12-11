@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.3.0 (Muse edition)
+- Updates are manual only: nothing is checked when the app opens. Use
+  Settings > Check for updates, then Install update now after confirmation.
+- Signed updates: each release carries an Ed25519-signed update manifest.
+  The app verifies the signature against its embedded public key, then the
+  EXE size and SHA-256 from that manifest, before replacement; a tampered
+  EXE or manifest is refused and the current version is kept. The private
+  signing key lives only in GitHub Actions secrets, never in the repository.
+  This protects the update channel; it is not Windows Authenticode and does
+  not by itself remove SmartScreen warnings.
+
 ## 2.2.0 (Muse edition)
 - PubChem name lookup in Compounds: type a known compound name (for example
   aspirin) and press Enter or Search PubChem to fetch its title, CID and SMILES
