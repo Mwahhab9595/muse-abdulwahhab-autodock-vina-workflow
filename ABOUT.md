@@ -42,3 +42,6 @@ Licenses of included components
 - Microsoft Edge WebView2 runtime (used by the window, not included): provided by Microsoft, preinstalled on current Windows 10/11.
 The complete corresponding source of this program is the public repository named in Settings > Updates.
 Full license texts are in the licenses folder and in each package's own distribution.
+
+
+PubChem name lookup uses the PubChem PUG REST service (NCBI/NLM) only when the user searches by compound name; fetched compounds are attributed in the interface as PubChem CID records.

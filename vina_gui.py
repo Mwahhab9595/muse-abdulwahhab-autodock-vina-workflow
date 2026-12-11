@@ -44,10 +44,10 @@ DIAGRAM_DEFAULTS = {"style": "journal", "preset": "journal", "rescolor": "inter"
                     "col_hbond": "#35d435", "col_hydrophobic": "#a9df9b", "col_ionic": "#b678e8", "col_pi": "#f28bbd"}
 DEFAULTS = {"exhaustiveness": 8, "num_poses": 10, "seed": 42, "cpu": 0, "scoring": "vina", "energy_range": 3.0,
             "min_rmsd": 1.0, "padding": 5.0, "min_box": 20.0, "max_box": 40.0, "rmsd_cutoff": 2.0, "ph": 7.4,
-            "vina_path": "", "keep_waters": 0, "keep_metals": 0, "ligand_ph": 0, "enumerate_tautomers": 0, "enumerate_stereoisomers": 0, "theme": "dark", "display": dict(DISPLAY_DEFAULTS), "diagram": dict(DIAGRAM_DEFAULTS)}
+            "vina_path": "", "auto_update_check": 1, "keep_waters": 0, "keep_metals": 0, "ligand_ph": 0, "enumerate_tautomers": 0, "enumerate_stereoisomers": 0, "theme": "dark", "display": dict(DISPLAY_DEFAULTS), "diagram": dict(DIAGRAM_DEFAULTS)}
 LIMITS = {"exhaustiveness": (1, 128), "num_poses": (1, 20), "seed": (0, 2**31 - 1), "cpu": (0, 256),
           "energy_range": (0.5, 10), "min_rmsd": (0, 5), "padding": (0, 15), "min_box": (10, 60),
-          "max_box": (20, 60), "rmsd_cutoff": (0.5, 5), "ph": (4, 10), "keep_waters": (0, 1), "keep_metals": (0, 1), "ligand_ph": (0, 10), "enumerate_tautomers": (0, 1), "enumerate_stereoisomers": (0, 1)}
+          "max_box": (20, 60), "rmsd_cutoff": (0.5, 5), "ph": (4, 10), "keep_waters": (0, 1), "keep_metals": (0, 1), "ligand_ph": (0, 10), "enumerate_tautomers": (0, 1), "enumerate_stereoisomers": (0, 1), "auto_update_check": (0, 1)}
 
 def clean_diagram(v):
     """Validate the 2D diagram settings; anything unknown or out of range falls back to the default."""
@@ -716,17 +716,22 @@ def make_zip(jid):
     return buf.getvalue()
 
 def check_update():
-    import urllib.request
-    url = f"https://api.github.com/repos/{version.REPO}/releases/latest"
+    import updater
     try:
-        d = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "AVW"}), timeout=15).read().decode())
-    except Exception as e:
+        return updater.check()
+    except Exception:
         return {"current": version.VERSION, "error": "Could not check for updates (no internet, or no release has been published yet)."}
-    tag = (d.get("tag_name") or "").lstrip("vV")
-    def tup(v): return tuple(int(x) if x.isdigit() else 0 for x in re.split(r"[.\-]", v)[:3])
-    asset = next((a["browser_download_url"] for a in d.get("assets", []) if a["name"].lower().endswith((".zip", ".exe"))), None)
-    return {"current": version.VERSION, "latest": tag, "newer": tup(tag) > tup(version.VERSION), "url": d.get("html_url"),
-            "download": asset, "notes": (d.get("body") or "")[:1500]}
+
+def install_update():
+    import updater
+    if active_job():
+        raise ValueError("A docking run is in progress. Wait for it to finish before updating, so no result is lost.")
+    result = updater.install()
+    if result.get("updated"):
+        # Give the browser time to receive this response, then exit so the
+        # helper can replace the EXE and relaunch the new version.
+        threading.Timer(1.0, lambda: os._exit(0)).start()
+    return result
 
 def about():
     import platform
@@ -827,6 +832,11 @@ class H(BaseHTTPRequestHandler):
                 items = [(f.get("name"), f.get("text", "")) for f in (p.get("files") or [])]
                 if (p.get("text") or "").strip(): items.insert(0, (None, p["text"]))
                 return self._send(200, {"compounds": ligand_input.parse_many(items)})
+            if u.path == "/api/pubchem":
+                import pubchem
+                return self._send(200, pubchem.search_by_name(p.get("query")))
+            if u.path == "/api/update-install":
+                return self._send(200, install_update())
             if u.path == "/api/adme":
                 import adme
                 comps = p.get("compounds") or []

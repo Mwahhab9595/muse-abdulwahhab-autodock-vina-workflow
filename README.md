@@ -37,3 +37,6 @@ Docking scores are estimates; results need human review and experimental confirm
 - Benchmark: `python benchmark.py --seeds 1,2,3,4,5` (multi-seed redocking; see `BENCHMARK.md`).
 - Dependencies are pinned in `requirements.lock.txt`; Vina 1.2.7 checksums are verified in the Windows build workflow.
 - ADME/toxicity values are rough estimates for triage/teaching, not measured data.
+
+
+PubChem name lookup uses the PubChem PUG REST service (NCBI/NLM) only when the user searches by compound name; fetched compounds are attributed in the interface as PubChem CID records.

@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.2.0 (Muse edition)
+- PubChem name lookup in Compounds: type a known compound name (for example
+  aspirin) and press Enter or Search PubChem to fetch its title, CID and SMILES
+  from PubChem (NCBI/NLM), choose among multiple matches when needed, and add
+  it through the existing structure checks. Pasted SMILES/name,SMILES input is
+  unchanged. Requests are paced below PubChem's 5 requests/second policy and
+  need no API key.
+- Automatic EXE update: optional automatic check of GitHub Releases on open,
+  and Install update now downloads and verifies the new EXE (size, SHA-256
+  digest when GitHub provides it, and Windows program header), closes the app,
+  backs up and replaces the old EXE, relaunches, and restores the backup if
+  replacement fails. Settings and results are kept. Nothing installs without
+  the user's press, and updating is blocked while a docking run is active.
+- Fixed an "undefined" box in Settings: internal diagram settings are hidden
+  from the docking settings grid, every visible setting has a label and hint,
+  and missing values fall back to defaults.
+
 ## 2.1.0 (Muse edition)
 - New default 2D "Journal panel" style for one compound: clean proportional
   skeletal ligand with dashed inner aromatic rings and coloured heteroatoms,

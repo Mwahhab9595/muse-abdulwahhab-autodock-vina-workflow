@@ -14,3 +14,6 @@ Experimental test case
 - 3PTB, trypsin with benzamidine (co-crystal ligand BEN, used for the redocking test): https://www.rcsb.org/structure/3PTB ; paper: https://journals.iucr.org/paper?a22146=
 
 Not implemented: automated literature lookup of reference inhibitors/activators. The user supplies reference SMILES.
+
+
+PubChem name lookup uses the PubChem PUG REST service (NCBI/NLM) only when the user searches by compound name; fetched compounds are attributed in the interface as PubChem CID records.

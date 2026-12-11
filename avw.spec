@@ -4,7 +4,7 @@ import os
 from PyInstaller.utils.hooks import collect_all
 datas = [("gui", "gui"), ("examples", "examples"), ("bin", "bin"), ("licenses", "licenses"), ("assets", "assets"),
          ("ABOUT.md", "."), ("LICENSE", "."), ("trypsin_library.csv", ".")]
-binaries = []; hidden = ["dockflow", "avw_analysis", "ligand_input", "vina_backend", "adme", "vina_gui", "version", "webview"]
+binaries = []; hidden = ["dockflow", "avw_analysis", "ligand_input", "vina_backend", "adme", "vina_gui", "version", "pubchem", "updater", "webview"]
 for pkg in ("openbabel", "meeko", "rdkit", "scipy", "webview"):
     try:
         d, b, h = collect_all(pkg); datas += d; binaries += b; hidden += h

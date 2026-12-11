@@ -341,10 +341,12 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
 <section class="page hide" id="p2"><div class="card">
  <h2>2. Compounds (one or many)</h2>
   <div class="drop">
-    <label style="margin-top:0">Paste a SMILES, or lines like <code>name,SMILES</code> (a pasted MOL/SDF/MOL2 block also works)</label>
-    <textarea id="lib" placeholder="Benzamidine,NC(=N)c1ccccc1"></textarea>
-    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="addtxt" type="button">Add pasted text</button>
+    <label style="margin-top:0">Type a known compound name and press Enter to fetch it from PubChem, or paste a SMILES / lines like <code>name,SMILES</code> (a pasted MOL/SDF/MOL2 block also works)</label>
+    <textarea id="lib" placeholder="aspirin"></textarea>
+    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="pubchem" type="button">Search PubChem</button><button class="btn ghost" id="addtxt" type="button">Add pasted text</button>
     <button class="btn ghost" id="ex" type="button">Load example compounds</button></div>
+    <div class="note">Compound names and structures fetched by name come from <a href="https://pubchem.ncbi.nlm.nih.gov/" target="_blank" rel="noopener" style="color:var(--ac)">PubChem (NCBI/NLM)</a>. Check the structure before docking.</div>
+    <div id="pubchemres" class="note"></div>
     <label>or upload files: .mol .mol2 .sdf .smi .csv .txt (several files, and multi-molecule SDF/MOL2, are fine)</label>
     <input type="file" id="files" multiple accept=".mol,.mol2,.sdf,.sd,.smi,.smiles,.csv,.tsv,.txt">
   </div>
@@ -541,8 +543,8 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
  <h2 style="margin-top:20px">Docking</h2><div class="setgrid" id="setgrid"></div>
  <div style="margin-top:14px;display:flex;gap:8px"><button class="btn" id="saveset">Save settings</button><button class="btn ghost" id="resetset">Restore defaults</button></div>
  <div id="setmsg" class="note"></div>
- <h2 style="margin-top:22px">Updates</h2><div class="note">The app checks the project release page when you press the button (nothing is installed automatically).</div>
- <button class="btn ghost" id="upd" type="button">Check for updates</button><div id="updres" class="note"></div>
+ <h2 style="margin-top:22px">Updates</h2><div class="note">The app can check GitHub Releases automatically when it opens. Installing always needs your press: the new EXE is downloaded and verified, the app closes, replaces itself, and reopens. Settings and results are kept.</div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="upd" type="button">Check for updates</button><button class="btn hide" id="updinstall" type="button">Install update now</button></div><div id="updres" class="note"></div>
 </div></section>
 
 <section class="page hide guide" id="pa"><div class="card"><h2>About</h2><div id="aboutbody" class="note">Loading...</div></div></section>
@@ -651,6 +653,38 @@ $('addtxt').onclick=async()=>{const t=$('lib').value;if(!t.trim())return;await p
 $('ex').onclick=async()=>{const t=(await J('/api/example')).j.library;await parse({text:t})};
 $('files').onchange=async e=>{const fs=[];for(const f of e.target.files)fs.push({name:f.name,text:await f.text()});await parse({files:fs});e.target.value=''};
 $('clear').onclick=()=>{comps=[];renderC()};
+
+// ---------- PubChem name lookup ----------
+function looksLikeCompoundName(t){t=(t||'').trim();return !!t&&!/\n/.test(t)&&!/[,\t;=()\[\]\\\/+#]/.test(t)&&/[A-Za-z]/.test(t)}
+async function addPubChemCandidate(c){
+  const safeName=String(c.name||'PubChem compound').replace(/[,\t;\n]/g,' ').trim();
+  const {ok,j}=await J('/api/parse',{text:safeName+','+c.smiles});
+  if(!ok){$('pubchemres').textContent=j.error||'Could not add that compound.';return}
+  (j.compounds||[]).forEach(r=>{r.source=c.source;r.note=((r.note?r.note+'; ':'')+'Fetched from PubChem, CID '+c.cid)});
+  addRows(j.compounds||[]);
+  $('pubchemres').innerHTML='Added <b>'+esc(c.name)+'</b> from PubChem (CID '+esc(c.cid)+'). <a href="'+esc(c.url)+'" target="_blank" rel="noopener" style="color:var(--ac)">View on PubChem</a>';
+  $('lib').value='';
+}
+async function searchPubChem(){
+  const q=$('lib').value.trim();
+  if(!q){$('pubchemres').textContent='Type a known compound name first, for example aspirin.';return}
+  if(!looksLikeCompoundName(q)){$('pubchemres').textContent='That looks like SMILES or pasted data, not a compound name. Use Add pasted text for it.';return}
+  $('pubchem').disabled=true;$('pubchemres').textContent='Searching PubChem for '+q+'...';
+  try{
+    const {ok,j}=await J('/api/pubchem',{query:q});
+    if(!ok){$('pubchemres').textContent=j.error||'PubChem search failed.';return}
+    const cs=j.candidates||[];
+    if(cs.length===1){await addPubChemCandidate(cs[0]);return}
+    $('pubchemres').innerHTML='<div>PubChem found '+cs.length+' matches. Choose the right compound:</div>'+cs.map((c,i)=>'<div style="margin-top:6px"><button class="btn ghost" type="button" data-pubchem="'+i+'">'+esc(c.name)+' (CID '+esc(c.cid)+(c.formula?', '+esc(c.formula):'')+')</button></div>').join('');
+    document.querySelectorAll('[data-pubchem]').forEach(b=>b.onclick=()=>addPubChemCandidate(cs[+b.dataset.pubchem]));
+  }catch(e){$('pubchemres').textContent='Could not reach PubChem. Check the internet connection, or paste a SMILES instead.'}
+  finally{$('pubchem').disabled=false}
+}
+$('pubchem').onclick=searchPubChem;
+$('lib').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.shiftKey&&looksLikeCompoundName($('lib').value)){e.preventDefault();searchPubChem()}
+});
+
 function mkViewer(id,bg){const el=$(id);
   if(id!=='v5'){el.innerHTML='';return $3Dmol.createViewer(el,{backgroundColor:bg||'#0a0f1e'})}
   // the 3D panel builds the new picture on top of the old one and only removes the old one when the
@@ -1270,19 +1304,38 @@ $('pngdl').onclick=()=>{if(!diagData)return;const img=new Image();img.onload=()=
 // ---------- guide/selftest
 $('selftest').onclick=async()=>{$('stres').innerHTML='Running the known-protein check (3PTB redock, about 1-2 minutes)...';const {ok,j}=await J('/api/selftest',{});if(!ok){$('stres').innerHTML='<div class="alert a-bad">'+esc(j.error)+'</div>';return}startPoll(j.id)};
 // ---------- settings/about
-const SL={exhaustiveness:'Exhaustiveness (search effort, 1-128)',num_poses:'Poses per compound (1-20)',seed:'Random seed (same seed = same result)',cpu:'CPU cores (0 = all)',scoring:'Scoring function (vina or vinardo)',energy_range:'Energy range (kcal/mol)',min_rmsd:'Minimum RMSD between poses (A)',padding:'Box padding around the site (A)',min_box:'Minimum box size (A)',max_box:'Maximum box size (A)',rmsd_cutoff:'Validation RMSD limit (A)',ph:'Protein pH for hydrogens',keep_waters:'Keep waters in receptor prep (0/1)',keep_metals:'Keep metals in receptor prep (0/1)',ligand_ph:'Ligand protonation pH (0 = off)',enumerate_tautomers:'Enumerate tautomers (0/1)',enumerate_stereoisomers:'Enumerate stereoisomers (0/1)',vina_path:'Vina program path (empty = bundled)'};
-const SH={exhaustiveness:'Higher = slower, more thorough. 8 is the Vina default; use 32 or more for final runs.'};
+const SL={exhaustiveness:'Exhaustiveness (search effort, 1-128)',num_poses:'Poses per compound (1-20)',seed:'Random seed (same seed = same result)',cpu:'CPU cores (0 = all)',scoring:'Scoring function (vina or vinardo)',energy_range:'Energy range (kcal/mol)',min_rmsd:'Minimum RMSD between poses (A)',padding:'Box padding around the site (A)',min_box:'Minimum box size (A)',max_box:'Maximum box size (A)',rmsd_cutoff:'Validation RMSD limit (A)',ph:'Protein pH for hydrogens',keep_waters:'Keep waters in receptor prep (0/1)',keep_metals:'Keep metals in receptor prep (0/1)',ligand_ph:'Ligand protonation pH (0 = off)',enumerate_tautomers:'Enumerate tautomers (0/1)',enumerate_stereoisomers:'Enumerate stereoisomers (0/1)',auto_update_check:'Check for updates automatically (0/1)',vina_path:'Vina program path (empty = bundled)'};
+const SH={exhaustiveness:'Higher = slower, more thorough. 8 is the Vina default; use 32 or more for final runs.',num_poses:'How many poses Vina returns for each compound.',seed:'The same seed gives the same result.',cpu:'0 uses all available cores.',scoring:'Use vina unless you specifically need vinardo.',energy_range:'Poses farther than this from the best score are discarded.',min_rmsd:'Minimum separation between returned poses.',padding:'Extra space added around the chosen site.',min_box:'The docking box is never smaller than this.',max_box:'The docking box is never larger than this.',rmsd_cutoff:'Redocking must be at or below this RMSD to pass validation.',ph:'pH used when adding protein hydrogens.',keep_waters:'1 keeps waters during receptor preparation; 0 removes them.',keep_metals:'1 keeps metals during receptor preparation; 0 removes them.',ligand_ph:'0 uses each ligand exactly as written; otherwise protonate at this pH.',enumerate_tautomers:'1 docks tautomers as separate entries.',enumerate_stereoisomers:'1 docks stereoisomers as separate entries.',auto_update_check:'1 checks GitHub Releases when the app opens and offers the update; nothing installs without your press.',vina_path:'Leave empty to use the bundled Vina.'};
 let setLimits={};
 async function loadSettings(){const {j}=await J('/api/settings');setLimits=j.limits;
-  const SKIP={display:1,theme:1};
+  const SKIP={display:1,theme:1,diagram:1};
   if($('themesel'))$('themesel').value=j.settings.theme||'dark';
-  $('setgrid').innerHTML=Object.keys(j.defaults).filter(k=>!SKIP[k]).map(k=>`<div><label>${SL[k]}</label><input data-s="${k}" value="${esc(j.settings[k])}">${SH[k]?`<div class="hint">${SH[k]}</div>`:''}</div>`).join('')}
+  $('setgrid').innerHTML=Object.keys(j.defaults).filter(k=>!SKIP[k]).map(k=>`<div><label>${esc(SL[k]||k.replace(/_/g,' '))}</label><input data-s="${k}" value="${esc(j.settings[k]??j.defaults[k]??'')}">${SH[k]?`<div class="hint">${esc(SH[k])}</div>`:''}</div>`).join('')}
 $('saveset').onclick=async()=>{const b={};document.querySelectorAll('[data-s]').forEach(i=>b[i.dataset.s]=i.value);const {ok,j}=await J('/api/settings',b);
   if(ok){applyTheme(b.theme);if(j.settings){DISP=Object.assign({},DISPDEF,j.settings.display||{});dispSync()}}
   $('setmsg').innerHTML=ok?'<span style="color:var(--ok)">Saved.</span>':'<span style="color:var(--bad)">'+esc(j.error)+'</span>'};
 $('resetset').onclick=async()=>{const {j}=await J('/api/settings');await J('/api/settings',j.defaults);applyTheme('dark');DISP=Object.assign({},DISPDEF);dispSync();loadSettings();$('setmsg').textContent='Defaults restored.'};
-$('upd').onclick=async()=>{$('updres').textContent='Checking...';const {j}=await J('/api/update-check');
-  $('updres').innerHTML=j.error?esc(j.error)+` You have version ${esc(j.current)}.`:j.newer?`New version ${esc(j.latest)} available (you have ${esc(j.current)}). <a href="${esc(j.url)}" target="_blank" style="color:var(--ac)">Open release page</a>${j.download?` | <a href="${esc(j.download)}" target="_blank" style="color:var(--ac)">Download</a>`:''}<br><pre>${esc(j.notes||'')}</pre>`:`You have the latest version (${esc(j.current)}).`};
+async function checkUpdates(showLatest){
+  const {j}=await J('/api/update-check');
+  if(j.error){if(showLatest)$('updres').textContent=j.error+' You have version '+(j.current||'')+'.';return j}
+  if(j.newer){
+    $('updres').innerHTML='New version <b>'+esc(j.latest)+'</b> is available (you have '+esc(j.current)+'). '+(j.can_install?'Press Install update now: the app will download and verify it, close, replace itself, and reopen. Settings and results are kept.':'Download it from the release page.')+' <a href="'+esc(j.url)+'" target="_blank" rel="noopener" style="color:var(--ac)">Release page</a>'+(j.notes?'<pre>'+esc(j.notes)+'</pre>':'');
+    $('updinstall').classList.toggle('hide',!j.can_install);
+  }else{
+    $('updinstall').classList.add('hide');
+    if(showLatest)$('updres').textContent='You have the latest version ('+j.current+').';
+  }
+  return j;
+}
+$('upd').onclick=async()=>{$('updres').textContent='Checking...';await checkUpdates(true)};
+$('updinstall').onclick=async()=>{
+  if(!confirm('Install the update now? The app will close, replace itself with the verified new EXE, and reopen. Settings and results are kept.'))return;
+  $('updinstall').disabled=true;$('updres').textContent='Downloading and verifying the update...';
+  const {ok,j}=await J('/api/update-install',{});
+  $('updres').textContent=ok?(j.message||'Updating...'):(j.error||'The update failed. Your current version was not changed.');
+  if(!ok)$('updinstall').disabled=false;
+};
+J('/api/settings').then(r=>{if(r.ok&&r.j.settings&&+r.j.settings.auto_update_check===1)checkUpdates(false)}).catch(()=>{});
 async function loadAbout(){const {j}=await J('/api/about');
   $('aboutbody').innerHTML=`<p><b>${esc(j.app)}</b> version ${esc(j.version)}<br>Vina: ${esc(j.vina)}<br>Python ${esc(j.python)}; `+Object.entries(j.libs||{}).map(([k,v])=>esc(k)+' '+esc(v)).join(', ')+`</p><pre style="max-height:none">${esc(j.about_md)}</pre>`}
 J('/api/about').then(r=>$('verlbl').textContent='v'+r.j.version);
