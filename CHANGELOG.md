@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.1 (Muse edition)
+- The header now displays the same `assets/icon.png` used as the app icon
+  instead of a separately drawn inline SVG, and the favicon points to that
+  same image.
+
 ## 2.5.0 (Muse edition)
 - Any chosen 3D ligand colour now applies to the whole ligand by default.
   Heteroatom element colours remain available only through the separate

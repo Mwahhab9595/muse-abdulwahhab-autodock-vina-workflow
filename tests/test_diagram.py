@@ -395,3 +395,12 @@ def test_whole_ligand_colour_and_fixed_2d_orientation_note():
     assert G.DISPLAY_DEFAULTS["lcolormode"] == "all"
     assert G.clean_display({"lcarbon": "magenta"})["lcolormode"] == "all"
     assert G.clean_display({"lcarbon": "cyan", "lcolormode": "element"})["lcolormode"] == "element"
+
+
+def test_header_and_favicon_use_app_icon():
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    html = open(os.path.join(here, "gui", "index.html"), encoding="utf-8").read()
+    assert '<link rel="icon" type="image/png" sizes="512x512" href="/icon.png">' in html
+    assert '<div class="logo"><img src="/icon.png" alt="Abdulwahhab Vina Workflow icon"></div>' in html
+    assert '.logo img{width:100%;height:100%;display:block;object-fit:contain' in html
+    assert os.path.isfile(os.path.join(here, "assets", "icon.png"))

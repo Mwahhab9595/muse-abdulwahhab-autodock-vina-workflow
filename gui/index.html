@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="csrf-token" content="__AVW_CSRF_TOKEN__">
 <title>Abdulwahhab Vina Workflow</title>
-<link rel="icon" href="/icon.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/icon.png">
 <style>
 
 :root{--bg:#0e1424;--card:#171f36;--card2:#1d2745;--line:#2a3558;--tx:#e8ecf8;--mut:#8f9bc0;--ac:#5b8cff;--ac2:#8b5cf6;--ok:#2ecc9a;--bad:#ff6b7a;--warn:#ffc15a}
@@ -260,7 +260,8 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:l
 :root{--bg:#081426;--card:#0e1c33;--card2:#12233f;--line:#22365a;--tx:#eef3fa;--mut:#9fb0c9;--ac:#2a9db8;--ac2:#1b4f7a;--ac3:#2a9db8;--gold:#c9a45c;--ok:#3d9970;--bad:#c0392b;--warn:#c9a45c}
 body{background:radial-gradient(900px 520px at 88% -8%,#123a5233,transparent 62%),var(--bg)}
 header{background:linear-gradient(180deg,#0a1a30,#081426);border-bottom:1px solid #22365a;box-shadow:0 10px 28px #02081466}
-.logo{background:linear-gradient(150deg,#123a52,#0e2a47);border:1px solid #c9a45c66;box-shadow:0 10px 24px #02081466,inset 0 1px 0 #ffffff22}
+.logo{background:transparent;border:0;box-shadow:0 10px 24px #02081466;overflow:hidden}
+.logo img{width:100%;height:100%;display:block;object-fit:contain;border-radius:18px}
 h1{background:none;-webkit-background-clip:initial;background-clip:initial;color:#f2f6fc;font-weight:800}
 header small{color:#9fb0c9}
 nav{background:linear-gradient(180deg,#0a1a30,#081426);border-right:1px solid #22365a;box-shadow:none}
@@ -309,7 +310,7 @@ html[data-theme="light"] .pill{background:#ffffff;border-color:#c3d4e4;color:#33
 html[data-theme="light"] .pill.on{background:#17738c;color:#fff}
 html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#ffffff;border-color:#d3dee9}
 </style></head><body>
-<header><div class="logo"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polygon points="26,10 38.5,17.2 38.5,31.6 26,38.8 13.5,31.6 13.5,17.2" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linejoin="round"/><circle cx="26" cy="24.4" r="4.6" fill="#ffffff"/><rect x="34" y="37.5" width="21" height="17.5" rx="3.6" fill="none" stroke="#8ef0c8" stroke-width="2.6" stroke-dasharray="4.5 3"/><circle cx="44.5" cy="46.2" r="3.5" fill="#ffffff"/></svg></div><div><h1>Abdulwahhab Vina Workflow</h1><small>Validated AutoDock Vina docking | runs entirely on your computer | <span id="verlbl"></span></small></div></header>
+<header><div class="logo"><img src="/icon.png" alt="Abdulwahhab Vina Workflow icon"></div><div><h1>Abdulwahhab Vina Workflow</h1><small>Validated AutoDock Vina docking | runs entirely on your computer | <span id="verlbl"></span></small></div></header>
 <div class="app">
 <nav>
  <div class="navlabel">Workflow</div>
