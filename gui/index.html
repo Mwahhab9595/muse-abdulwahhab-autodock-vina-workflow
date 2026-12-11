@@ -248,6 +248,59 @@ html[data-theme="light"] .btn.ghost{background:linear-gradient(135deg,#cffafe,#e
 html[data-theme="light"] .pill{background:#fff}
 html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:linear-gradient(155deg,#ffffff,#eef2ff)}
 @media(max-width:900px){.app{grid-template-columns:1fr}nav{flex-direction:row;flex-wrap:wrap}nav button{width:auto;flex:1 1 150px}.navlabel{flex-basis:100%}}
+
+/* ---- 1.9.2: calm premium palette (deep navy / muted teal / soft gold) ---- */
+:root{--bg:#081426;--card:#0e1c33;--card2:#12233f;--line:#22365a;--tx:#eef3fa;--mut:#9fb0c9;--ac:#2a9db8;--ac2:#1b4f7a;--ac3:#2a9db8;--gold:#c9a45c;--ok:#3d9970;--bad:#c0392b;--warn:#c9a45c}
+body{background:radial-gradient(900px 520px at 88% -8%,#123a5233,transparent 62%),var(--bg)}
+header{background:linear-gradient(180deg,#0a1a30,#081426);border-bottom:1px solid #22365a;box-shadow:0 10px 28px #02081466}
+.logo{background:linear-gradient(150deg,#123a52,#0e2a47);border:1px solid #c9a45c66;box-shadow:0 10px 24px #02081466,inset 0 1px 0 #ffffff22}
+h1{background:none;-webkit-background-clip:initial;background-clip:initial;color:#f2f6fc;font-weight:800}
+header small{color:#9fb0c9}
+nav{background:linear-gradient(180deg,#0a1a30,#081426);border-right:1px solid #22365a;box-shadow:none}
+.navlabel,.navlabel.tools{color:#c9a45c}
+nav button{background:#0e1c33;border:1px solid #1d3050;color:#c3d0e4;box-shadow:none}
+nav button:hover{transform:translateX(3px);background:#12263f;border-color:#2a9db866;color:#fff;box-shadow:none}
+nav button.on{background:linear-gradient(135deg,#175d75,#1b4f7a);border-color:#2a9db899;color:#fff;box-shadow:inset 3px 0 0 #c9a45c,0 10px 24px #02081466}
+nav .num,nav button:nth-of-type(n) .num{background:#1a2f4f;color:#bcd2e8;box-shadow:inset 0 0 0 1px #2a9db855}
+nav button.on .num{background:#2a9db8;color:#fff}
+nav button.done .num{background:#2e7d5b;color:#fff}
+.card{background:#0e1c33;border:1px solid #22365a;box-shadow:0 18px 42px #02081455}
+.card:before{height:3px;background:linear-gradient(90deg,#2a9db8,#c9a45c)}
+.card h2{color:#f2f6fc}
+label{color:#aebdd4}
+input,textarea,select{background:#0a1830;border:1px solid #2a4266;color:var(--tx)}
+input:focus,textarea:focus,select:focus{border-color:#2a9db8;box-shadow:0 0 0 3px #2a9db82e}
+.btn{background:linear-gradient(135deg,#17738c,#1b4f7a);box-shadow:0 10px 24px #02081455,inset 0 1px 0 #ffffff33;font-weight:800}
+.btn:hover{filter:brightness(1.1);box-shadow:0 14px 28px #02081466}
+.btn.ghost{background:transparent;border:1px solid #33507c;color:#c9d9ec;box-shadow:none}
+.btn.ghost:hover{background:#12263f;border-color:#2a9db8;color:#fff}
+.btn.stop{background:#a93226;box-shadow:none}
+.pill{background:#0e1c33;border-color:#2a4266;color:#c9d9ec}
+.pill:hover{border-color:#2a9db8}
+.pill.on{background:#175d75;border-color:#2a9db8;color:#fff;box-shadow:none}
+.viewer,.svgbox{border:1px solid #22365a;border-radius:18px}
+.kv div,.admecard{background:#0e1c33;border-color:#22365a;box-shadow:0 14px 32px #02081444}
+.chip.ok{background:#3d997022;color:#7fc8a9}.chip.warn{background:#c9a45c22;color:#d9bc7f}.chip.bad{background:#c0392b22;color:#e08a7d}.chip.info{background:#2a9db822;color:#7fc4d6}
+html[data-theme="light"]{--bg:#f4f7fa;--card:#ffffff;--card2:#eef3f7;--line:#d3dee9;--tx:#12233f;--mut:#5a6d85;--ac:#17738c;--ac2:#1b4f7a}
+html[data-theme="light"] body{background:var(--bg)}
+html[data-theme="light"] header{background:#ffffff;border-bottom:1px solid #d3dee9;box-shadow:0 8px 22px #64748b1f}
+html[data-theme="light"] h1{color:#0e2a47}
+html[data-theme="light"] header small{color:#5a6d85}
+html[data-theme="light"] nav{background:#eef3f7;border-right:1px solid #d3dee9}
+html[data-theme="light"] nav button{background:#ffffff;border-color:#dbe4ee;color:#33507c}
+html[data-theme="light"] nav button:hover{background:#e6f0f4;border-color:#2a9db866;color:#0e2a47}
+html[data-theme="light"] nav button.on{background:linear-gradient(135deg,#17738c,#1b4f7a);color:#fff}
+html[data-theme="light"] nav .num,html[data-theme="light"] nav button:nth-of-type(n) .num{background:#e2ebf3;color:#33507c;box-shadow:inset 0 0 0 1px #c3d4e4}
+html[data-theme="light"] nav button.on .num{background:#c9a45c;color:#12233f}
+html[data-theme="light"] .card{background:#ffffff;border-color:#d3dee9;box-shadow:0 16px 36px #64748b26}
+html[data-theme="light"] .card h2{color:#0e2a47}
+html[data-theme="light"] label{color:#46586e}
+html[data-theme="light"] input,html[data-theme="light"] textarea,html[data-theme="light"] select{background:#ffffff;border-color:#c3d4e4}
+html[data-theme="light"] .btn.ghost{background:#ffffff;border-color:#b9cbdd;color:#1b4f7a}
+html[data-theme="light"] .btn.ghost:hover{background:#e6f0f4;border-color:#2a9db8;color:#0e2a47}
+html[data-theme="light"] .pill{background:#ffffff;border-color:#c3d4e4;color:#33507c}
+html[data-theme="light"] .pill.on{background:#17738c;color:#fff}
+html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#ffffff;border-color:#d3dee9}
 </style></head><body>
 <header><div class="logo"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polygon points="26,10 38.5,17.2 38.5,31.6 26,38.8 13.5,31.6 13.5,17.2" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linejoin="round"/><circle cx="26" cy="24.4" r="4.6" fill="#ffffff"/><rect x="34" y="37.5" width="21" height="17.5" rx="3.6" fill="none" stroke="#8ef0c8" stroke-width="2.6" stroke-dasharray="4.5 3"/><circle cx="44.5" cy="46.2" r="3.5" fill="#ffffff"/></svg></div><div><h1>Abdulwahhab Vina Workflow</h1><small>Validated AutoDock Vina docking | runs entirely on your computer | <span id="verlbl"></span></small></div></header>
 <div class="app">
@@ -503,7 +556,7 @@ async function refreshDiagram(){
     if(!ok||!j||!j.svg){d2Note('The 2D diagram could not be redrawn, so the previous one is still shown. Your results are not affected.');return}
     diagData=j;$('d2').innerHTML=j.svg;
     const n={};j.interactions.forEach(i=>n[i.type]=(n[i.type]||0)+1);
-    $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale circles are the other pocket residues (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.';
+    $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale capsules are the other pocket residues (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.';
     const types=[...new Set(j.interactions.map(i=>i.type))].sort((a,b)=>Object.keys(ICOL).indexOf(a)-Object.keys(ICOL).indexOf(b));
     $('leg5').innerHTML=legHTML(types);
     const e=$('d2err');if(e)e.textContent='';
@@ -846,7 +899,7 @@ async function show(){
   poseData=(await J('/api/poses?id='+jid)).j;recText=await (await fetch('/api/receptor?id='+jid)).text();
   if(r.ranked.length){const f=document.querySelector('#tbl tr[data-c]');if(f)f.click()}
 }
-const ICOL={hbond:'#ffd34d',hydrophobic:'#ff9a3c',pi:'#b57bff',ionic:'#ff5d5d'};
+const ICOL={hbond:'#2a9db8',hydrophobic:'#c9a45c',pi:'#7a8ba8',ionic:'#c0392b'};
 const ILAB={hbond:'Hydrogen bond',hydrophobic:'Hydrophobic',pi:'Pi stacking',ionic:'Ionic / salt bridge'};
 let intData=null;
 function legHTML(types){
@@ -880,7 +933,7 @@ async function openComp(c,p){curComp=c;curPose=p;markEntry(c,p);$('vt').textCont
   document.querySelectorAll('#poselist .pill').forEach(e=>e.onclick=()=>openComp(c,+e.dataset.p));
   const {ok,j}=await J(`/api/diagram?id=${jid}&compound=${encodeURIComponent(c)}&pose=${p}&${d2Query()}`);
   if(ok){diagData=j;$('d2').innerHTML=j.svg;const n={};j.interactions.forEach(i=>n[i.type]=(n[i.type]||0)+1);
-   $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale circles are the other pocket residues (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.'}
+   $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale capsules are the other pocket residues (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.'}
   else {diagData=null;$('d2').innerHTML='<div class="note" style="padding:20px;color:#555">'+esc(j.error||'')+'</div>'}
   const types=diagData?[...new Set(diagData.interactions.map(i=>i.type))].sort((a,b)=>Object.keys(ICOL).indexOf(a)-Object.keys(ICOL).indexOf(b)):[];
   $('leg5').innerHTML=legHTML(types);
@@ -1216,7 +1269,7 @@ function radarSVG(r){
   return '<svg width="220" height="215" viewBox="0 0 220 215" role="img" aria-label="Bioavailability radar">'
     +'<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="none" stroke="#64748b" stroke-width="0.7"/>'
     +'<circle cx="'+cx+'" cy="'+cy+'" r="'+(R*0.66)+'" fill="#34d39918" stroke="#34d399" stroke-width="0.7"/>'
-    +grid+'<polygon points="'+pts+'" fill="#38bdf855" stroke="#38bdf8" stroke-width="2"/>'+labels+'</svg>';
+    +grid+'<polygon points="'+pts+'" fill="#2a9db833" stroke="#2a9db8" stroke-width="2"/>'+labels+'</svg>';
 }
 function chip(txt,cls){return '<span class="chip '+cls+'">'+esc(txt)+'</span>'}
 function renderADME(rows){

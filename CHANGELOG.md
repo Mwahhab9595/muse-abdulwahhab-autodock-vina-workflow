@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.2 (Muse edition)
+- Calm premium palette: deep navy, muted teal and soft gold in dark and light themes;
+  no pink/violet party gradients. Elegant measured buttons, spaced navigation unchanged.
+- 2D interaction diagram redesigned: ligand centred and consistently scaled, elegant
+  residue capsules (dashed for other pocket residues), calm interaction colours,
+  distance pills, clean dotted background, title rule and a legend panel.
+  SVG/PNG export unchanged.
+
 ## 1.9.1 (Muse edition)
 - Navigation tabs are now clearly spaced cards with distinct gradient icons, section labels
   (Workflow / Tools) and strong active/hover states; stronger visual identity in dark and light.

@@ -122,13 +122,13 @@ def detect_interactions(mol, prot_lines):
             if ang < 30 or ang > 60: add("pi", ring[0], rk, d, c2, c1)
     return out
 
-COLORS = {"hbond": "#0f8a46", "hydrophobic": "#c9720a", "pi": "#6d3fc9", "ionic": "#cf2f2f"}
+COLORS = {"hbond": "#0e7c86", "hydrophobic": "#b7791f", "pi": "#64748b", "ionic": "#b3402e"}
 LABELS = {"hbond": "Hydrogen bond", "hydrophobic": "Hydrophobic", "pi": "Pi stacking", "ionic": "Ionic / salt bridge"}
 def _rescolor(rn):
-    if rn in HYDROPHOBIC: return "#bfe6b0"
-    if rn in POS: return "#a9c4f5"
-    if rn in NEG: return "#f5b3b0"
-    return "#d9c2ee"
+    if rn in HYDROPHOBIC: return "#e7efe1"
+    if rn in POS: return "#e1eaf6"
+    if rn in NEG: return "#f6e4df"
+    return "#e9e7f0"
 
 def pocket_residues(mol, prot_lines, cutoff=5.5):
     """Protein residues with at least one atom within `cutoff` A of the ligand (the pocket).
@@ -247,9 +247,9 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     for k in list(COLORS):
         v = o.get("col_" + k)
         if isinstance(v, str) and v.startswith("#") and len(v) in (4, 7): COL[k] = v
-    BG = "#12172a" if o.get("bg") == "dark" else "#ffffff"
-    TX = "#e8ecf8" if o.get("bg") == "dark" else "#222222"
-    SUB = "#c9d2e6" if o.get("bg") == "dark" else "#3a3f4b"
+    BG = "#0b1526" if o.get("bg") == "dark" else "#fbfcfe"
+    TX = "#eef3fa" if o.get("bg") == "dark" else "#12233f"
+    SUB = "#9fb0c9" if o.get("bg") == "dark" else "#5a6d85"
     try: FS = max(0.7, min(1.6, float(o.get("font") or 1.0)))
     except Exception: FS = 1.0
     SHOW_REST = o.get("rest", "on") != "off"
@@ -261,30 +261,49 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     inter = detect_interactions(mol, prot_lines)
     pocket = pocket_residues(mol, prot_lines, 5.5)
     m2 = Chem.Mol(mol); m2.RemoveAllConformers(); AllChem.Compute2DCoords(m2)
-    W, H = 1000, 840
+    W, H = 1100, 860
     # the title at the top and the legend at the bottom are part of the picture, so no label may be
     # placed where they are: the usable area starts below the title and stops above the legend
     _present = [k for k in COLORS if any(i["type"] == k for i in inter)]
     _rows = len(_present) + (1 if (pocket and SHOW_REST) else 0)
-    TOP = 36.0
-    LEGH = 10.0 + 19.0 * _rows + 6.0
+    TOP = 66.0
+    LEGH = 76.0 if _rows else 24.0
     HUSE = H - LEGH
     R2 = (W / 2 - 30, (TOP + HUSE) / 2 - 20)          # outer ring: the rest of the pocket
     R1 = (R2[0] - 108, R2[1] - 100)        # inner ring: residues that interact
     def draw(pad):
         dr = rdMolDraw2D.MolDraw2DSVG(W, H)
-        dr.drawOptions().padding = pad; dr.drawOptions().addAtomIndices = False
-        try: dr.drawOptions().clearBackground = False   # the diagram supplies its own background
+        opts_ = dr.drawOptions()
+        opts_.padding = pad; opts_.addAtomIndices = False
+        opts_.bondLineWidth = 2.6
+        try: opts_.fixedFontSize = 27
+        except Exception: pass
+        try:  # muted, print-friendly heteroatom colours
+            opts_.updateAtomPalette({6: (0.10, 0.14, 0.24), 7: (0.14, 0.34, 0.65),
+                                     8: (0.75, 0.22, 0.18), 16: (0.72, 0.55, 0.10),
+                                     15: (0.85, 0.45, 0.12), 9: (0.15, 0.55, 0.45),
+                                     17: (0.15, 0.55, 0.35), 35: (0.55, 0.20, 0.16)})
+        except Exception: pass
+        try: opts_.clearBackground = False   # the diagram supplies its own background
         except Exception: pass
         dr.DrawMolecule(m2); dr.FinishDrawing()
         pxs = {i: dr.GetDrawCoords(i) for i in range(m2.GetNumAtoms())}
-        hx = max([abs(pxs[i].x - W / 2) for i in pxs] or [0])
-        hy = max([abs(pxs[i].y - H / 2) for i in pxs] or [0])
-        return dr.GetDrawingText(), pxs, hx, hy
-    svg = px = None
-    for pad in (0.26, 0.33, 0.40, 0.47):    # shrink a big ligand until the residue rings have room
-        svg, px, hx, hy = draw(pad)
-        if hx <= R1[0] - 62 and hy <= R1[1] - 62: break
+        return dr.GetDrawingText(), pxs
+    svg, px = draw(0.06)
+    # Centre the ligand in the usable area and scale it to a consistent, generous size, so a small
+    # ligand (benzamidine) no longer floats in a corner of an empty canvas and a large one still
+    # leaves room for the residue capsules. The RDKit drawing is wrapped in the same transform.
+    class _Pt:
+        __slots__ = ("x", "y")
+        def __init__(self, x, y): self.x, self.y = x, y
+    _xs = [px[i].x for i in px] or [W / 2]; _ys = [px[i].y for i in px] or [H / 2]
+    _bw = max(max(_xs) - min(_xs), 1.0); _bh = max(max(_ys) - min(_ys), 1.0)
+    _cx, _cy = (min(_xs) + max(_xs)) / 2.0, (min(_ys) + max(_ys)) / 2.0
+    _scale = min(470.0 / _bw, 350.0 / _bh)
+    _scale = max(0.35, min(1.6, _scale))
+    _tx, _ty = W / 2.0, (TOP + HUSE) / 2.0
+    _tf = f"translate({_tx:.1f} {_ty:.1f}) scale({_scale:.4f}) translate({-_cx:.1f} {-_cy:.1f})"
+    px = {i: _Pt(_tx + (px[i].x - _cx) * _scale, _ty + (px[i].y - _cy) * _scale) for i in px}
     byres = {}
     for it in inter:
         byres.setdefault((it["chain"], it["res"]), []).append(it)
@@ -315,7 +334,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         # direction: from the middle of the drawing out through the atoms this residue really touches,
         # measured on the 2D depiction (a 2D layout is a different conformer, so the 3D projection can
         # put an atom on the other side of the picture - the drawn position cannot)
-        dv = np.array([[float(px[i["lig_atom"]].x) - W / 2, float(px[i["lig_atom"]].y) - H / 2]
+        dv = np.array([[float(px[i["lig_atom"]].x) - W / 2, float(px[i["lig_atom"]].y) - (TOP + HUSE) / 2]
                        for i in its], float)
         nv = np.linalg.norm(dv, axis=1); nv[nv == 0] = 1.0
         uv = (dv / nv[:, None]).sum(0)
@@ -574,8 +593,8 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
             off = 3.5 * (ki - (len(kinds) - 1) / 2)
             ox, oy = -uy * off, ux * off
             ex, ey = cx - ux * RAD + ox, cy - uy * RAD + oy        # stop at the label edge
-            dash = ' stroke-dasharray="6,4"' if kind in ("hbond", "pi") else ' stroke-dasharray="2,3"' if kind == "hydrophobic" else ""
-            body.append(f'<line x1="{sx+ox:.1f}" y1="{sy+oy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{COL[kind]}" stroke-width="3"{dash} opacity="0.95"/>')
+            dash = ' stroke-dasharray="7,5"' if kind in ("hbond", "pi") else ' stroke-dasharray="2,4"' if kind == "hydrophobic" else ""
+            body.append(f'<line x1="{sx+ox:.1f}" y1="{sy+oy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{COL[kind]}" stroke-width="2.3" stroke-linecap="round"{dash} opacity="0.92"/>')
             if SHOW_DIST:
                 dtxt = f'{best["dist"]:.1f} A'; dfs = 12 * FS
                 dw = 0.62 * dfs * len(dtxt); dh = 1.15 * dfs
@@ -591,29 +610,56 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                     pos = (mx, my); break
                 if pos:
                     mx, my = pos
-                    body.append(f'<text x="{mx:.1f}" y="{my-3:.1f}" font-size="{dfs:.1f}" fill="{COL[kind]}" text-anchor="middle" font-family="Arial" stroke="{BG}" stroke-width="2.4" paint-order="stroke">{dtxt}</text>')
+                    _pw = dw + 14.0; _ph = dh + 7.0
+                    body.append(f'<rect x="{mx-_pw/2:.1f}" y="{my-3-_ph/2:.1f}" width="{_pw:.1f}" height="{_ph:.1f}" rx="{_ph/2:.1f}" fill="{BG}" stroke="{COL[kind]}" stroke-width="1.1" opacity="0.96"/>')
+                    body.append(f'<text x="{mx:.1f}" y="{my-3+0.36*dfs:.1f}" font-size="{dfs:.1f}" font-weight="600" fill="{COL[kind]}" text-anchor="middle" font-family="Arial">{dtxt}</text>')
         fill = COL[kinds[0]] if INTERCOL else rescol(rn)   # by interaction type, or by residue type
-        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{RAD:.1f}" fill="{fill}" stroke="#4a4f5c" stroke-width="1.6"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="bold" text-anchor="middle" fill="#172554" font-family="Arial">{label}</text>')
+        _cw = max(84.0, 0.62 * _lfs * len(label) + 34.0); _ch = 37.0 * FS
+        body.append(f'<rect x="{cx-_cw/2:.1f}" y="{cy-_ch/2:.1f}" width="{_cw:.1f}" height="{_ch:.1f}" rx="{_ch/2:.1f}" fill="{fill}" stroke="#33507c" stroke-width="1.4"/>')
+        body.append(f'<circle cx="{cx-_cw/2+14:.1f}" cy="{cy:.1f}" r="5" fill="{COL[kinds[0]]}"/>')
+        body.append(f'<text x="{cx+7:.1f}" y="{cy+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="700" text-anchor="middle" fill="#12233f" font-family="Arial">{label}</text>')
     # ---- the rest of the pocket: same geometry-driven placement, drawn smaller and dashed
     for s in spots:
         if s["kind"] != "rest" or not SHOW_REST: continue
         cx, cy = s["x"], s["y"]
         rl = s["label"]; rfs = s["tfs"]
-        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{RAD:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.45" stroke="#8d97ab" stroke-width="1.2" stroke-dasharray="3,2"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="#334155" font-family="Arial" font-weight="bold">{rl}</text>')
-    # ---- legend
-    leg = [f'<text x="14" y="24" font-size="{15*FS:.1f}" font-weight="bold" font-family="Arial" fill="{TX}">{title}</text>']
+        _cw = max(76.0, 0.62 * rfs * len(rl) + 24.0); _ch = 32.0 * FS
+        body.append(f'<rect x="{cx-_cw/2:.1f}" y="{cy-_ch/2:.1f}" width="{_cw:.1f}" height="{_ch:.1f}" rx="{_ch/2:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.55" stroke="#8fa3ba" stroke-width="1.1" stroke-dasharray="4,3"/>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="#46586e" font-family="Arial" font-weight="600">{rl}</text>')
+    # ---- title and legend panel
+    _panel = "#101f38" if o.get("bg") == "dark" else "#eef3f7"
+    _pline = "#22365a" if o.get("bg") == "dark" else "#d3dee9"
+    leg = [f'<text x="28" y="38" font-size="{19*FS:.1f}" font-weight="700" font-family="Arial" fill="{TX}">{title}</text>',
+           f'<line x1="28" y1="50" x2="118" y2="50" stroke="#c9a45c" stroke-width="3" stroke-linecap="round"/>']
     present = [k for k in COLORS if any(i["type"] == k for i in inter)]
     rows = [("line", k) for k in present] + ([("dash", "pocket")] if (rest and SHOW_REST) else [])
-    for q, (kind, k) in enumerate(rows):
-        yy = H - 18 - 19 * (len(rows) - 1 - q)
-        if kind == "line":
-            leg.append(f'<line x1="14" y1="{yy-4}" x2="48" y2="{yy-4}" stroke="{COL[k]}" stroke-width="3"/><text x="56" y="{yy}" font-size="{12.5*FS:.1f}" font-family="Arial" fill="{TX}">{LABELS[k]}</text>')
-        else:
-            leg.append(f'<circle cx="31" cy="{yy-4}" r="8" fill="#dfe4ee" stroke="#8d97ab" stroke-dasharray="3,2"/><text x="56" y="{yy}" font-size="{12.5*FS:.1f}" font-family="Arial" fill="{TX}">Other pocket residue (within 5.5 A, no interaction detected)</text>')
-    svg = svg.replace("</svg>", "".join(body + leg) + "</svg>")
-    # the background has to go behind the molecule, so it is inserted right after the opening tag
+    if rows:
+        leg.append(f'<rect x="18" y="{H-LEGH+10:.1f}" width="{W-36}" height="{LEGH-20:.1f}" rx="14" fill="{_panel}" stroke="{_pline}"/>')
+        _lx = 42.0; _ly = H - LEGH / 2 + 4
+        for kind, k in rows:
+            _txt = LABELS[k] if kind == "line" else "Other pocket residue (within 5.5 A)"
+            _iw = 52 + 7.2 * FS * len(_txt) + 26
+            if _lx + _iw > W - 30 and _lx > 42:
+                _lx = 42.0; _ly += 24
+            if kind == "line":
+                _dash = ' stroke-dasharray="7,5"' if k in ("hbond", "pi") else ' stroke-dasharray="2,4"' if k == "hydrophobic" else ""
+                leg.append(f'<line x1="{_lx:.1f}" y1="{_ly-4:.1f}" x2="{_lx+34:.1f}" y2="{_ly-4:.1f}" stroke="{COL[k]}" stroke-width="2.6" stroke-linecap="round"{_dash}/>')
+            else:
+                leg.append(f'<rect x="{_lx:.1f}" y="{_ly-13:.1f}" width="34" height="18" rx="9" fill="#e9e7f0" fill-opacity="0.7" stroke="#8fa3ba" stroke-dasharray="4,3"/>')
+            leg.append(f'<text x="{_lx+44:.1f}" y="{_ly:.1f}" font-size="{13*FS:.1f}" font-family="Arial" fill="{TX}">{_txt}</text>')
+            _lx += _iw
+    # Assemble: clean background with a faint dot grid, the centred/scaled RDKit ligand drawing
+    # (its own white background rect removed), then interactions, capsules, title and legend.
     _i = svg.index(">", svg.index("<svg")) + 1
-    svg = svg[:_i] + f'<rect x="0" y="0" width="{W}" height="{H}" fill="{BG}"/>' + svg[_i:]
+    _inner = svg[_i:].replace("</svg>", "")
+    _inner = re.sub(r"<rect[^>]*width='1000\.0'[^>]*/>|<rect[^>]*width=\"1000\.0\"[^>]*/>", "", _inner, count=1)
+    _inner = re.sub(r"<rect[^>]*>\s*</rect>", "", _inner, count=1)
+    _dots = "#22365a" if o.get("bg") == "dark" else "#dbe5ef"
+    svg = (svg[:_i]
+           + f'<defs><pattern id="avwdots" width="34" height="34" patternUnits="userSpaceOnUse">'
+             f'<circle cx="2" cy="2" r="1.6" fill="{_dots}"/></pattern></defs>'
+           + f'<rect x="0" y="0" width="{W}" height="{H}" fill="{BG}"/>'
+           + f'<rect x="0" y="0" width="{W}" height="{H}" fill="url(#avwdots)" opacity="0.55"/>'
+           + f'<g transform="{_tf}">{_inner}</g>'
+           + "".join(body + leg) + "</svg>")
     return svg, inter
