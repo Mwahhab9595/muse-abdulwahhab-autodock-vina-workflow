@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.3 (Muse edition)
+- 2D interaction diagram sizes balanced: the ligand is drawn smaller and centred, and the
+  amino-acid residues are now large circles (dashed for other pocket residues) with clearly
+  readable labels and an interaction-colour dot, instead of small capsules. Calm palette,
+  legend, distance pills and SVG/PNG export unchanged.
+
 ## 1.9.2 (Muse edition)
 - Calm premium palette: deep navy, muted teal and soft gold in dark and light themes;
   no pink/violet party gradients. Elegant measured buttons, spaced navigation unchanged.

@@ -256,7 +256,8 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     SHOW_DIST = o.get("distlabels", "on") != "off"
     MONO = o.get("rescolor") == "mono"
     INTERCOL = o.get("rescolor") == "inter"      # colour the circles by interaction type
-    RAD = 31.0 * FS                              # the residue circle grows with the font size
+    RAD = 48.0 * FS                              # interacting-residue circle radius (grows with font)
+    RAD_REST = 42.0 * FS                         # other pocket residues: slightly smaller circles
     def rescol(rn): return "#cfd8ea" if MONO else _rescolor(rn)
     inter = detect_interactions(mol, prot_lines)
     pocket = pocket_residues(mol, prot_lines, 5.5)
@@ -275,11 +276,12 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         dr = rdMolDraw2D.MolDraw2DSVG(W, H)
         opts_ = dr.drawOptions()
         opts_.padding = pad; opts_.addAtomIndices = False
-        opts_.bondLineWidth = 2.6
-        try: opts_.fixedFontSize = 27
+        opts_.bondLineWidth = 3.4   # stays readable at the smaller ligand scale
+        try: opts_.fixedFontSize = 36   # heteroatom labels stay readable at the smaller scale
         except Exception: pass
         try:  # muted, print-friendly heteroatom colours
-            opts_.updateAtomPalette({6: (0.10, 0.14, 0.24), 7: (0.14, 0.34, 0.65),
+            _carbon = (0.88, 0.92, 0.97) if o.get("bg") == "dark" else (0.10, 0.14, 0.24)
+            opts_.updateAtomPalette({6: _carbon, 7: (0.14, 0.34, 0.65),
                                      8: (0.75, 0.22, 0.18), 16: (0.72, 0.55, 0.10),
                                      15: (0.85, 0.45, 0.12), 9: (0.15, 0.55, 0.45),
                                      17: (0.15, 0.55, 0.35), 35: (0.55, 0.20, 0.16)})
@@ -290,17 +292,17 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         pxs = {i: dr.GetDrawCoords(i) for i in range(m2.GetNumAtoms())}
         return dr.GetDrawingText(), pxs
     svg, px = draw(0.06)
-    # Centre the ligand in the usable area and scale it to a consistent, generous size, so a small
-    # ligand (benzamidine) no longer floats in a corner of an empty canvas and a large one still
-    # leaves room for the residue capsules. The RDKit drawing is wrapped in the same transform.
+    # Centre the ligand in the usable area at a modest, consistent size: big enough to read,
+    # small enough that the large residue circles around it carry equal visual weight.
+    # The RDKit drawing is wrapped in the same transform.
     class _Pt:
         __slots__ = ("x", "y")
         def __init__(self, x, y): self.x, self.y = x, y
     _xs = [px[i].x for i in px] or [W / 2]; _ys = [px[i].y for i in px] or [H / 2]
     _bw = max(max(_xs) - min(_xs), 1.0); _bh = max(max(_ys) - min(_ys), 1.0)
     _cx, _cy = (min(_xs) + max(_xs)) / 2.0, (min(_ys) + max(_ys)) / 2.0
-    _scale = min(470.0 / _bw, 350.0 / _bh)
-    _scale = max(0.35, min(1.6, _scale))
+    _scale = min(330.0 / _bw, 250.0 / _bh)
+    _scale = max(0.3, min(1.15, _scale))
     _tx, _ty = W / 2.0, (TOP + HUSE) / 2.0
     _tf = f"translate({_tx:.1f} {_ty:.1f}) scale({_scale:.4f}) translate({-_cx:.1f} {-_cy:.1f})"
     px = {i: _Pt(_tx + (px[i].x - _cx) * _scale, _ty + (px[i].y - _cy) * _scale) for i in px}
@@ -349,7 +351,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     for r in rest:
         a, d = ring_angle_dist(r["pos"])
         spots.append({"kind": "rest", "a": a, "d": d, "ch": r["chain"], "rs": r["res"],
-                      "rn": r["resname"], "num": r["res"], "lr": RAD})
+                      "rn": r["resname"], "num": r["res"], "lr": RAD_REST})
     spots.sort(key=lambda s: s["a"])
     # far end of the scale: cut at the 92nd percentile so one far-away residue cannot squash the rest
     ds = [s["d"] for s in spots] or [0.0]
@@ -444,10 +446,10 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                 place(p, p["r"], ap); place(q, q["r"], aq)
             if done: break
         if not done: break
-    def label_fs(text, base):
+    def label_fs(text, base, rad):
         """Shrink a label until it fits inside its circle."""
         w = 0.58 * base * max(1, len(text))
-        lim = 2 * RAD * 0.86
+        lim = 2 * rad * 0.88
         return base if w <= lim else max(6.0, base * lim / w)
 
     # ---- real collision avoidance. Each label is a circle with a text box inside it, so the space a
@@ -469,16 +471,16 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         """0.0 means nothing overlaps and nothing is off the usable part of the picture."""
         bad = 0.0
         for p_ in spots:
-            over = max(RAD + 4.0 - p_["x"], p_["x"] - (W - RAD - 4.0),
-                       TOP + RAD + 4.0 - p_["y"], p_["y"] - (HUSE - RAD - 4.0), 0.0)
+            over = max(p_["lr"] + 4.0 - p_["x"], p_["x"] - (W - p_["lr"] - 4.0),
+                       TOP + p_["lr"] + 4.0 - p_["y"], p_["y"] - (HUSE - p_["lr"] - 4.0), 0.0)
             if over > 0.0: bad = max(bad, over)
         for i, p in enumerate(spots):
             for j, q in enumerate(spots):
                 if i == j: continue
-                g = _circle_box_gap(p["x"], p["y"], RAD, _box_of(q))
+                g = _circle_box_gap(p["x"], p["y"], p["lr"], _box_of(q))
                 if g < 4.0: bad = max(bad, 4.0 - g)
             for b in boxes_extra:
-                g = _circle_box_gap(p["x"], p["y"], RAD, b)
+                g = _circle_box_gap(p["x"], p["y"], p["lr"], b)
                 if g < 4.0: bad = max(bad, 4.0 - g)
         for i in range(len(spots)):
             for j in range(i + 1, len(spots)):
@@ -489,9 +491,9 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
 
     for sp in spots:
         sp["label"] = _label_of(sp)
-        sp["tfs"] = label_fs(sp["label"], 13.5 * FS if sp["kind"] == "inter" else 10.5 * FS)
+        sp["tfs"] = label_fs(sp["label"], 17.0 * FS if sp["kind"] == "inter" else 15.0 * FS, sp["lr"])
         _w = 0.62 * sp["tfs"] * max(1, len(sp["label"])); _h = 1.15 * sp["tfs"]
-        sp["rl"] = max(RAD, math.hypot(_w / 2.0, _h / 2.0))
+        sp["rl"] = max(sp["lr"], math.hypot(_w / 2.0, _h / 2.0))
 
     def _shove(sp, ux, uy, push):
         """Move one label away, outward along its own ray when that is the way it is being pushed."""
@@ -506,8 +508,8 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         return (sp["x"], sp["y"]) != before
 
     def _inside(sp):
-        return ((RAD + 4.0 <= sp["x"] <= W - RAD - 4.0)
-                and (TOP + RAD + 4.0 <= sp["y"] <= HUSE - RAD - 4.0))
+        return ((sp["lr"] + 4.0 <= sp["x"] <= W - sp["lr"] - 4.0)
+                and (TOP + sp["lr"] + 4.0 <= sp["y"] <= HUSE - sp["lr"] - 4.0))
 
     def _fit(spots, grow=1.0):
         for _round in range(7):
@@ -592,18 +594,18 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
             ux, uy = vx / ln, vy / ln
             off = 3.5 * (ki - (len(kinds) - 1) / 2)
             ox, oy = -uy * off, ux * off
-            ex, ey = cx - ux * RAD + ox, cy - uy * RAD + oy        # stop at the label edge
+            ex, ey = cx - ux * s["lr"] + ox, cy - uy * s["lr"] + oy        # stop at the circle edge
             dash = ' stroke-dasharray="7,5"' if kind in ("hbond", "pi") else ' stroke-dasharray="2,4"' if kind == "hydrophobic" else ""
             body.append(f'<line x1="{sx+ox:.1f}" y1="{sy+oy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{COL[kind]}" stroke-width="2.3" stroke-linecap="round"{dash} opacity="0.92"/>')
             if SHOW_DIST:
-                dtxt = f'{best["dist"]:.1f} A'; dfs = 12 * FS
+                dtxt = f'{best["dist"]:.1f} A'; dfs = 13 * FS
                 dw = 0.62 * dfs * len(dtxt); dh = 1.15 * dfs
                 pos = None
                 for off_ in (20.0, 30.0, 42.0, 56.0, 70.0):      # slide it out until it is clear
-                    mx, my = cx - ux * (RAD + off_) + ox, cy - uy * (RAD + off_) + oy
+                    mx, my = cx - ux * (s["lr"] + off_) + ox, cy - uy * (s["lr"] + off_) + oy
                     b = (mx - dw / 2.0, my - 3 - dh / 2.0, mx + dw / 2.0, my - 3 + dh / 2.0)
                     if b[0] < 2 or b[1] < 2 or b[2] > W - 2 or b[3] > H - 2: continue
-                    if any(_circle_box_gap(p["x"], p["y"], RAD, b) < 3.0 for p in spots): continue
+                    if any(_circle_box_gap(p["x"], p["y"], p["lr"], b) < 3.0 for p in spots): continue
                     if any((abs(p["x"] - (b[0] + b[2]) / 2.0) < (b[2] - b[0]) / 2.0 + 0.62 * p["tfs"] * len(p["label"]) / 2.0
                             and abs(p["y"] - (b[1] + b[3]) / 2.0) < (b[3] - b[1]) / 2.0 + 1.15 * p["tfs"] / 2.0) for p in spots
                            if p is not s): continue
@@ -614,17 +616,15 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                     body.append(f'<rect x="{mx-_pw/2:.1f}" y="{my-3-_ph/2:.1f}" width="{_pw:.1f}" height="{_ph:.1f}" rx="{_ph/2:.1f}" fill="{BG}" stroke="{COL[kind]}" stroke-width="1.1" opacity="0.96"/>')
                     body.append(f'<text x="{mx:.1f}" y="{my-3+0.36*dfs:.1f}" font-size="{dfs:.1f}" font-weight="600" fill="{COL[kind]}" text-anchor="middle" font-family="Arial">{dtxt}</text>')
         fill = COL[kinds[0]] if INTERCOL else rescol(rn)   # by interaction type, or by residue type
-        _cw = max(84.0, 0.62 * _lfs * len(label) + 34.0); _ch = 37.0 * FS
-        body.append(f'<rect x="{cx-_cw/2:.1f}" y="{cy-_ch/2:.1f}" width="{_cw:.1f}" height="{_ch:.1f}" rx="{_ch/2:.1f}" fill="{fill}" stroke="#33507c" stroke-width="1.4"/>')
-        body.append(f'<circle cx="{cx-_cw/2+14:.1f}" cy="{cy:.1f}" r="5" fill="{COL[kinds[0]]}"/>')
-        body.append(f'<text x="{cx+7:.1f}" y="{cy+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="700" text-anchor="middle" fill="#12233f" font-family="Arial">{label}</text>')
+        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{fill}" stroke="#33507c" stroke-width="1.6"/>')
+        body.append(f'<circle cx="{cx:.1f}" cy="{cy-s["lr"]+14:.1f}" r="6" fill="{COL[kinds[0]]}"/>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+9+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="700" text-anchor="middle" fill="#12233f" font-family="Arial">{label}</text>')
     # ---- the rest of the pocket: same geometry-driven placement, drawn smaller and dashed
     for s in spots:
         if s["kind"] != "rest" or not SHOW_REST: continue
         cx, cy = s["x"], s["y"]
         rl = s["label"]; rfs = s["tfs"]
-        _cw = max(76.0, 0.62 * rfs * len(rl) + 24.0); _ch = 32.0 * FS
-        body.append(f'<rect x="{cx-_cw/2:.1f}" y="{cy-_ch/2:.1f}" width="{_cw:.1f}" height="{_ch:.1f}" rx="{_ch/2:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.55" stroke="#8fa3ba" stroke-width="1.1" stroke-dasharray="4,3"/>')
+        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.55" stroke="#8fa3ba" stroke-width="1.2" stroke-dasharray="5,4"/>')
         body.append(f'<text x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="#46586e" font-family="Arial" font-weight="600">{rl}</text>')
     # ---- title and legend panel
     _panel = "#101f38" if o.get("bg") == "dark" else "#eef3f7"
@@ -645,11 +645,11 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                 _dash = ' stroke-dasharray="7,5"' if k in ("hbond", "pi") else ' stroke-dasharray="2,4"' if k == "hydrophobic" else ""
                 leg.append(f'<line x1="{_lx:.1f}" y1="{_ly-4:.1f}" x2="{_lx+34:.1f}" y2="{_ly-4:.1f}" stroke="{COL[k]}" stroke-width="2.6" stroke-linecap="round"{_dash}/>')
             else:
-                leg.append(f'<rect x="{_lx:.1f}" y="{_ly-13:.1f}" width="34" height="18" rx="9" fill="#e9e7f0" fill-opacity="0.7" stroke="#8fa3ba" stroke-dasharray="4,3"/>')
+                leg.append(f'<circle cx="{_lx+17:.1f}" cy="{_ly-4:.1f}" r="11" fill="#e9e7f0" fill-opacity="0.7" stroke="#8fa3ba" stroke-dasharray="4,3"/>')
             leg.append(f'<text x="{_lx+44:.1f}" y="{_ly:.1f}" font-size="{13*FS:.1f}" font-family="Arial" fill="{TX}">{_txt}</text>')
             _lx += _iw
     # Assemble: clean background with a faint dot grid, the centred/scaled RDKit ligand drawing
-    # (its own white background rect removed), then interactions, capsules, title and legend.
+    # (its own white background rect removed), then interactions, residue circles, title and legend.
     _i = svg.index(">", svg.index("<svg")) + 1
     _inner = svg[_i:].replace("</svg>", "")
     _inner = re.sub(r"<rect[^>]*width='1000\.0'[^>]*/>|<rect[^>]*width=\"1000\.0\"[^>]*/>", "", _inner, count=1)

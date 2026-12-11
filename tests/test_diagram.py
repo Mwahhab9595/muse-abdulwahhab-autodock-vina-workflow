@@ -1,4 +1,4 @@
-"""Offline tests for the redesigned 2D interaction diagram (calm palette, capsules)."""
+"""Offline tests for the 2D interaction diagram (calm palette, balanced sizes, residue circles)."""
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -18,13 +18,15 @@ def _ben_diagram(opts=None):
     return A.diagram_svg(mol, prot, "Benzamidine (BEN) in trypsin 3PTB", opts)
 
 
-def test_diagram_is_valid_svg_with_capsules_and_legend():
+def test_diagram_is_valid_svg_with_circles_and_legend():
     svg, inter = _ben_diagram()
     ET.fromstring(svg)  # must stay valid XML for SVG/PNG export
     assert inter, "expected interactions for the crystal pose"
     assert "Asp189:A" in svg and "Val213:A" in svg
     assert "Hydrogen bond" in svg and "Other pocket residue" in svg
-    assert 'rx="18.5"' in svg  # residue capsules, not circles
+    assert 'r="48.0"' in svg  # big interacting-residue circles, not capsules
+    assert 'r="42.0"' in svg  # other pocket residues: slightly smaller dashed circles
+    assert 'rx="18.5"' not in svg  # no residue capsules any more
     assert "2.9 A" in svg  # distance pills
 
 
