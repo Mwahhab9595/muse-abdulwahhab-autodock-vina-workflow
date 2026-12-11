@@ -260,17 +260,49 @@ def diagram_palette(opts=None):
         pal[k] = _hex_color(o.get("col_" + k), pal[k])
     return pal
 
+def _circle_box_gap(cx, cy, r, box):
+    """Signed gap between a circle and an axis-aligned box (negative = overlap)."""
+    dx = max(box[0] - cx, 0.0, cx - box[2])
+    dy = max(box[1] - cy, 0.0, cy - box[3])
+    return math.hypot(dx, dy) - r
+
+
+def _ligand_drawing_box(atoms_px, pad_x=36.0, pad_y=32.0):
+    """Box around the drawn ligand, padded for bond strokes and heteroatom labels."""
+    atoms = np.asarray(atoms_px, float)
+    return (float(atoms[:, 0].min() - pad_x), float(atoms[:, 1].min() - pad_y),
+            float(atoms[:, 0].max() + pad_x), float(atoms[:, 1].max() + pad_y))
+
+
+# Hard rule for the 2D diagram: no residue circle may touch the ligand drawing.
+# This clearance is in addition to the label padding already in the ligand box.
+LIGAND_CIRCLE_CLEARANCE = 8.0
+
+
 def _projected_layout(spots, atoms_px, bonds, bounds):
     """Place residue circles where the residues really project around the ligand.
 
-    spots carry proj=(x, y) in Angstrom in the ligand plane. Their first position is that
-    projection, scaled once to fit the canvas (never remapped onto a ring). A short anchored
-    relaxation then removes circle/ligand overlaps with the smallest movement it can, so the
-    irregular pocket shape, directions and relative distances stay visible.
-    bounds is (left, top, right, bottom) for circle centres before radius is considered.
+    spots carry proj=(x, y) in Angstrom in the ligand plane. Their preferred position is
+    that projection, scaled once to fit the canvas (never remapped onto a ring). Each
+    circle is then placed at the nearest feasible position to its projection, subject to
+    hard constraints, in priority order:
+
+    1. the circle must not overlap the ligand drawing box at all (strict rule, with
+       LIGAND_CIRCLE_CLEARANCE px to spare beyond the box's label padding);
+    2. the circle must stay inside the usable canvas;
+    3. circles must not overlap each other.
+
+    Searching outward from the projected target keeps the irregular pocket shape,
+    directions and relative distances visible while guaranteeing rule 1 by construction:
+    a candidate that touches the ligand is never accepted. Interacting residues are
+    placed first so background pocket residues yield to them.
+    bounds is (left, top, right, bottom) for the usable area.
+    Returns the ligand drawing box used for the hard constraint.
     """
-    if not spots: return
     atoms = np.asarray(atoms_px, float)
+    ligand_box = _ligand_drawing_box(atoms)
+    if not spots:
+        return ligand_box
     centre = atoms.mean(0)
     proj = np.array([sp["proj"] for sp in spots], float)
     rad = np.array([sp["lr"] for sp in spots], float)
@@ -283,75 +315,75 @@ def _projected_layout(spots, atoms_px, bonds, bounds):
         if len(neg): scale = min(scale, (c - lo) / float(-neg.min()))
     scale = max(24.0, scale)
     target = centre + proj * scale
-    # A residue projected inside the drawn ligand (common for a contact above/below a ring)
-    # is moved straight out along its own projected direction to just outside the ligand
-    # ellipse. Direction is preserved; only the impossible inside-the-drawing radius changes.
-    hx = float(np.max(np.abs(atoms[:, 0] - centre[0]))) + 38.0
-    hy = float(np.max(np.abs(atoms[:, 1] - centre[1]))) + 30.0
-    for i in range(len(target)):
-        v = target[i] - centre
-        q = math.hypot(v[0] / hx, v[1] / hy)
-        if q < 1.02:
-            if q < 1e-6:
-                v = np.array([hx, 0.0]); q = 1.0
-            target[i] = centre + v * (1.02 / q)
-    # Targets themselves respect the canvas; relaxation may move a little from there.
     target[:, 0] = np.clip(target[:, 0], left + rad, right - rad)
     target[:, 1] = np.clip(target[:, 1], top + rad, bottom - rad)
-    pos = target.copy()
-    weights = np.array([0.38 if sp["kind"] == "inter" else 0.62 for sp in spots])
-    segments = [(atoms[a], atoms[b]) for a, b in bonds] or [(atoms[i], atoms[i]) for i in range(len(atoms))]
 
-    def clamp():
-        pos[:, 0] = np.clip(pos[:, 0], left + rad, right - rad)
-        pos[:, 1] = np.clip(pos[:, 1], top + rad, bottom - rad)
+    placed = []  # (x, y, r) already committed, in placement order
 
-    for _ in range(1400):
-        pos += (target - pos) * 0.012          # anchor: stay near the true projected place
-        # Keep circles off the drawn ligand bonds/atoms, pushing mostly outward.
-        for i in range(len(pos)):
-            best = None
-            for a, b in segments:
-                ab = b - a; den = float(ab @ ab)
-                t = 0.0 if den <= 1e-9 else max(0.0, min(1.0, float((pos[i] - a) @ ab) / den))
-                q = a + ab * t; d = float(np.linalg.norm(pos[i] - q))
-                if best is None or d < best[0]: best = (d, q)
-            need = rad[i] + 26.0  # clear heteroatom labels, not just bond lines
-            if best and best[0] < need:
-                v = pos[i] - best[1]
-                if float(np.linalg.norm(v)) < 1e-6: v = pos[i] - centre
-                n = float(np.linalg.norm(v)) or 1.0
-                pos[i] += v / n * (need - best[0]) * 0.75
-        # Keep background circles off interaction leader lines where possible.
-        for i, sp in enumerate(spots):
-            if sp["kind"] != "rest": continue
-            for qi, q in enumerate(spots):
-                if q["kind"] != "inter": continue
-                a = np.array([q["ax"], q["ay"]], float); b = pos[qi]
-                ab = b - a; den = float(ab @ ab)
-                t = 0.0 if den <= 1e-9 else max(0.0, min(1.0, float((pos[i] - a) @ ab) / den))
-                if t <= 0.05 or t >= 0.95: continue
-                closest = a + ab * t; v = pos[i] - closest; d = float(np.linalg.norm(v))
-                need = rad[i] + 9.0
-                if d < need:
-                    if d < 1e-6: v = np.array([-ab[1], ab[0]], float); d = float(np.linalg.norm(v)) or 1.0
-                    pos[i] += v / d * (need - d) * 0.55
-        # Pairwise separation; interacting residues move less than background pocket residues.
-        for i in range(len(pos)):
-            for j in range(i + 1, len(pos)):
-                v = pos[j] - pos[i]; d = float(np.linalg.norm(v)) or 1e-6
-                need = rad[i] + rad[j] + 7.0
-                if d >= need: continue
-                u = v / d; push = need - d; tot = weights[i] + weights[j]
-                pos[i] -= u * push * weights[i] / tot
-                pos[j] += u * push * weights[j] / tot
-        clamp()
+    def feasible(cands, r):
+        """Vectorised hard-constraint check for candidate centres."""
+        x, y = cands[:, 0], cands[:, 1]
+        ok = ((x >= left + r) & (x <= right - r) & (y >= top + r) & (y <= bottom - r))
+        dx = np.maximum(np.maximum(ligand_box[0] - x, x - ligand_box[2]), 0.0)
+        dy = np.maximum(np.maximum(ligand_box[1] - y, y - ligand_box[3]), 0.0)
+        ok &= np.hypot(dx, dy) - r >= LIGAND_CIRCLE_CLEARANCE
+        for px_, py_, pr in placed:
+            ok &= np.hypot(x - px_, y - py_) >= r + pr + 4.0
+        return ok
+
+    def nearest_feasible(tgt, r):
+        if feasible(tgt[None, :], r)[0]:
+            return tgt.copy()
+        # Preferred direction: from the ligand centre through the projected target, so a
+        # circle pushed out of the ligand keeps its real direction around the pocket.
+        direction = tgt - centre
+        base_ang = math.atan2(direction[1], direction[0]) if np.linalg.norm(direction) > 1e-6 else 0.0
+        # Search expanding rings around the target; within a ring prefer the candidate
+        # closest to the target, mildly favouring the original direction.
+        for ring in range(4, 920, 4):
+            n = int(min(220, max(28, ring * 1.4)))
+            angs = base_ang + np.linspace(0.0, 2.0 * math.pi, n, endpoint=False)
+            # Interleave angles outward from the preferred direction.
+            order = np.argsort(np.abs((angs - base_ang + math.pi) % (2.0 * math.pi) - math.pi))
+            angs = angs[order]
+            cands = tgt + ring * np.column_stack([np.cos(angs), np.sin(angs)])
+            ok = feasible(cands, r)
+            if ok.any():
+                cand = cands[ok]
+                dev = np.abs((np.arctan2(cand[:, 1] - centre[1], cand[:, 0] - centre[0])
+                              - base_ang + math.pi) % (2.0 * math.pi) - math.pi)
+                score = np.hypot(cand[:, 0] - tgt[0], cand[:, 1] - tgt[1]) + 30.0 * dev
+                return cand[int(np.argmin(score))]
+        # Last resort (extremely crowded canvas): scan a grid and take the nearest point
+        # that still satisfies the ligand rule, even if circles must then touch each other.
+        xs = np.arange(left + r, right - r + 1, 4.0)
+        ys = np.arange(top + r, bottom - r + 1, 4.0)
+        gx, gy = np.meshgrid(xs, ys)
+        cands = np.column_stack([gx.ravel(), gy.ravel()])
+        dx = np.maximum(np.maximum(ligand_box[0] - cands[:, 0], cands[:, 0] - ligand_box[2]), 0.0)
+        dy = np.maximum(np.maximum(ligand_box[1] - cands[:, 1], cands[:, 1] - ligand_box[3]), 0.0)
+        ok = np.hypot(dx, dy) - r >= LIGAND_CIRCLE_CLEARANCE
+        cand = cands[ok]
+        if len(cand) == 0:  # cannot happen on the real canvas; fail loudly, never overlap
+            raise RuntimeError("no space for a residue circle outside the ligand drawing")
+        return cand[int(np.argmin(np.hypot(cand[:, 0] - tgt[0], cand[:, 1] - tgt[1])))]
+
+    order = sorted(range(len(spots)), key=lambda i: 0 if spots[i]["kind"] == "inter" else 1)
+    pos = np.zeros_like(target)
+    for i in order:
+        pos[i] = nearest_feasible(target[i], float(rad[i]))
+        placed.append((float(pos[i, 0]), float(pos[i, 1]), float(rad[i])))
+    # Verify the hard rule before anything is drawn; a violation is a bug, not a layout.
+    for i in range(len(spots)):
+        gap = _circle_box_gap(pos[i, 0], pos[i, 1], float(rad[i]), ligand_box)
+        if gap < LIGAND_CIRCLE_CLEARANCE - 1e-6:
+            raise RuntimeError(f"residue circle overlaps the ligand drawing (gap {gap:.1f}px)")
     for sp, xy, txy in zip(spots, pos, target):
         sp["x"], sp["y"] = float(xy[0]), float(xy[1])
         sp["tx"], sp["ty"] = float(txy[0]), float(txy[1])
         sp["a"] = math.atan2(sp["y"] - centre[1], sp["x"] - centre[0])
         sp["r"] = float(math.hypot(sp["x"] - centre[0], sp["y"] - centre[1]))
-
+    return ligand_box
 
 def _res_label(resname, resnum, chain):
     lab = resname.capitalize() + resnum
@@ -489,7 +521,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                           "rn": r["resname"], "num": r["res"], "lr": RAD_REST})
     atoms_px = np.array([[px[i].x, px[i].y] for i in range(len(px))], float)
     bonds = [(b.GetBeginAtomIdx(), b.GetEndAtomIdx()) for b in mol.GetBonds()]
-    _projected_layout(spots, atoms_px, bonds, (18.0, TOP, W - 18.0, HUSE))
+    ligand_box = _projected_layout(spots, atoms_px, bonds, (18.0, TOP, W - 18.0, HUSE))
     def label_fs(text, base, rad):
         """Shrink a label until it fits inside its circle."""
         w = 0.58 * base * max(1, len(text))
@@ -501,10 +533,6 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         sp["tfs"] = label_fs(sp["label"], 15.0 * FS if sp["kind"] == "inter" else 13.5 * FS, sp["lr"])
         _w = 0.62 * sp["tfs"] * max(1, len(sp["label"])); _h = 1.15 * sp["tfs"]
         sp["rl"] = max(sp["lr"], math.hypot(_w / 2.0, _h / 2.0))
-
-    def _circle_box_gap(cx, cy, r, b):
-        dx = max(b[0] - cx, 0.0, cx - b[2]); dy = max(b[1] - cy, 0.0, cy - b[3])
-        return math.hypot(dx, dy) - r
 
     body = []
     placed_pills = []
@@ -627,6 +655,6 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
              f'<circle cx="2" cy="2" r="1.6" fill="{_dots}"/></pattern></defs>'
            + f'<rect x="0" y="0" width="{W}" height="{H}" fill="{BG}"/>'
            + f'<rect x="0" y="0" width="{W}" height="{H}" fill="url(#avwdots)" opacity="0.55"/>'
-           + f'<g transform="{_tf}">{_inner}</g>'
+           + f'<g data-ligand-box="{ligand_box[0]:.1f} {ligand_box[1]:.1f} {ligand_box[2]:.1f} {ligand_box[3]:.1f}" transform="{_tf}">{_inner}</g>'
            + "".join(body + leg) + "</svg>")
     return svg, inter

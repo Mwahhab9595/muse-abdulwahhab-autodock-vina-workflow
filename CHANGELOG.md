@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.6 (Muse edition)
+- Strict 2D layout rule: no residue circle may overlap the ligand drawing at all.
+  Circles are placed at the nearest feasible position to their real projected pocket
+  position subject to a hard clearance from the padded ligand drawing box, the canvas
+  bounds and each other; the layout verifies the rule before drawing and the SVG
+  publishes the ligand box. Automated tests prove zero overlap on 3PTB/BEN (including
+  large font scale) and on a large ligand.
+
 ## 1.9.5 (Muse edition)
 - 2D residue circles are a little smaller (40/35 px) with readable labels, and their
   colours are now vivid yet harmonious by residue type (hydrophobic amber, polar teal,

@@ -153,3 +153,44 @@ def test_diagram_small_and_large_ligands_use_one_uniform_scale():
         m = re.search(r'transform="translate\([0-9.]+ [0-9.]+\) scale\(([0-9.]+)\)', svg)
         assert m, "ligand must be placed with a single uniform scale factor"
         assert "scale(" in svg and "," not in m.group(0).split("scale(")[1]
+
+
+def _ligand_box(svg):
+    import re
+    m = re.search(r'data-ligand-box="([0-9.]+) ([0-9.]+) ([0-9.]+) ([0-9.]+)"', svg)
+    assert m, "diagram must publish its ligand drawing box"
+    return tuple(float(v) for v in m.groups())
+
+
+def _assert_no_circle_over_ligand(svg):
+    box = _ligand_box(svg)
+    centres = _centres(svg)
+    assert centres, "expected residue circles"
+    for label, (x, y, r) in centres.items():
+        gap = A._circle_box_gap(x, y, r, box)
+        assert gap >= A.LIGAND_CIRCLE_CLEARANCE - 0.11, (label, gap, box)
+    return centres, box
+
+
+def test_no_residue_circle_overlaps_ligand_3ptb_ben():
+    # Strict rule: not one circle may come over the compound, at any font scale.
+    for opts in (None, {"font": 1.6}, {"preset": "navy_gold"}, {"rescolor": "inter"}):
+        svg, _ = _ben_diagram(opts)
+        ET.fromstring(svg)
+        _assert_no_circle_over_ligand(svg)
+
+
+def test_no_residue_circle_overlaps_large_ligand():
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    lines = open(os.path.join(here, "examples", "3PTB.pdb")).read().splitlines()
+    prot = [l for l in lines if l.startswith("ATOM")]
+    smi = ("CC1=C2C(C(=O)C3(C(CC4C(C3C(C(C2(C)C)(CC1OC(=O)C(C(C5=CC=CC=C5)"
+           "NC(=O)C6=CC=CC=C6)O)O)OC(=O)C7=CC=CC=C7)(CO4)OC(=O)C)O)C)OC(=O)C")
+    mol = Chem.AddHs(Chem.MolFromSmiles(smi))
+    AllChem.EmbedMolecule(mol, randomSeed=42)
+    mol = Chem.RemoveHs(mol)
+    svg, _ = A.diagram_svg(mol, prot, "large ligand clearance check")
+    ET.fromstring(svg)
+    _assert_no_circle_over_ligand(svg)
