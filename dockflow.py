@@ -47,17 +47,51 @@ DEFAULT_WEIGHTS = {  # sum is normalised automatically
 }
 
 # ---------------------------------------------------------------- structure
+WATER_CODES = {"HOH", "WAT", "DOD", "H2O"}
+METAL_CODES = {"ZN", "MG", "CA", "MN", "FE", "FE2", "CU", "CU1", "NI", "CO", "CD", "NA", "K", "CL"}
+
+def cif_to_pdb_text(txt):
+    """Convert mmCIF text to PDB text with gemmi (already a dependency)."""
+    import gemmi
+    st = gemmi.read_small_structure_string(txt) if False else None
+    doc = gemmi.cif.read_string(txt)
+    st = gemmi.make_structure_from_block(doc.sole_block())
+    return st.make_pdb_string()
+
 def load_pdb(src, outdir):
+    """Load a PDB id, a local .pdb file, or a local .cif/.mmcif file (converted to PDB text)."""
     if os.path.isfile(src):
-        return open(src).read(), os.path.basename(src).split(".")[0]
-    url = f"https://files.rcsb.org/download/{src.upper()}.pdb"
-    txt = urllib.request.urlopen(url, timeout=60).read().decode()
+        txt = open(src, encoding="utf-8", errors="replace").read()
+        if src.lower().endswith((".cif", ".mmcif")) or "_atom_site." in txt[:200000]:
+            txt = cif_to_pdb_text(txt)
+        return txt, os.path.splitext(os.path.basename(src))[0]
+    # RCSB: try PDB first, fall back to mmCIF for entries with no PDB file
+    try:
+        url = f"https://files.rcsb.org/download/{src.upper()}.pdb"
+        txt = urllib.request.urlopen(url, timeout=60).read().decode()
+    except Exception:
+        url = f"https://files.rcsb.org/download/{src.upper()}.cif"
+        txt = cif_to_pdb_text(urllib.request.urlopen(url, timeout=60).read().decode())
     open(os.path.join(outdir, f"{src.upper()}.pdb"), "w").write(txt)
     return txt, src.upper()
 
-def parse(pdb_txt):
-    prot, hets = [], {}
+def select_model_lines(pdb_txt, model=1):
+    """Lines of one MODEL only (default first); files without MODEL pass through."""
+    out, current, seen = [], 0, False
     for l in pdb_txt.splitlines():
+        if l.startswith("MODEL"):
+            seen = True; current += 1; continue
+        if l.startswith("ENDMDL"):
+            if seen and current >= model: break
+            continue
+        if not seen or current == model: out.append(l)
+    if seen and current < model:
+        raise ValueError(f"model {model} not found (file has {current} model(s))")
+    return out
+
+def parse(pdb_txt, model=1):
+    prot, hets = [], {}
+    for l in select_model_lines(pdb_txt, model):
         if l.startswith("ATOM"):
             if l[16] not in " A": continue          # keep altloc A only
             prot.append(l)
@@ -177,6 +211,35 @@ def mol_from_smiles(smi, seed=7):
     try: AllChem.MMFFOptimizeMolecule(m, maxIters=500)
     except Exception: pass
     return m
+
+def protonate_smiles(smi, ph=7.4):
+    """Major protonation state at pH via Open Babel; returns SMILES (estimate)."""
+    mol = pybel.readstring("smi", smi)
+    mol.OBMol.AddHydrogens(False, True, ph)
+    return mol.write("smi").strip().split()[0]
+
+def enumerate_variants(smi, tautomers=False, stereoisomers=False, ph=None, cap=16):
+    """Optional ligand variants: pH protonation, tautomers, stereoisomers. Capped, deduplicated."""
+    base = protonate_smiles(smi, ph) if ph is not None else smi
+    m = Chem.MolFromSmiles(base)
+    if m is None: raise ValueError(f"bad SMILES: {smi}")
+    mols = [m]
+    if tautomers:
+        from rdkit.Chem.MolStandardize import rdMolStandardize
+        enum = rdMolStandardize.TautomerEnumerator(); enum.SetMaxTautomers(cap)
+        mols = list(enum.Enumerate(m)) or mols
+    if stereoisomers:
+        from rdkit.Chem.EnumerateStereoisomers import EnumerateStereoisomers, StereoEnumerationOptions
+        opts = StereoEnumerationOptions(tryEmbedding=False, maxIsomers=cap)
+        expanded = []
+        for mm in mols: expanded.extend(list(EnumerateStereoisomers(mm, options=opts)) or [mm])
+        mols = expanded
+    seen, out = set(), []
+    for mm in mols:
+        sm = Chem.MolToSmiles(mm)
+        if sm not in seen: seen.add(sm); out.append(sm)
+        if len(out) >= cap: break
+    return out
 
 def to_pdbqt(m):
     prep = MoleculePreparation()
@@ -346,6 +409,13 @@ def main(argv=None):
     ap.add_argument("--vina-path", help="path to the Vina program (default: bundled copy)")
     ap.add_argument("--weights", help="JSON file overriding score weights")
     ap.add_argument("--retry-validation", action="store_true", help="if redock fails, retry once at 4x exhaustiveness (slow)")
+    ap.add_argument("--model", type=int, default=1, help="MODEL number for multi-model (NMR) files, default 1")
+    ap.add_argument("--keep-waters", action="store_true", help="keep crystallographic waters in receptor prep")
+    ap.add_argument("--keep-metals", action="store_true", help="keep metal ions in receptor prep")
+    ap.add_argument("--keep-cofactors", help="comma-separated HET codes to keep in receptor prep, e.g. HEM,NAD")
+    ap.add_argument("--ligand-ph", type=float, help="protonate ligands at this pH (Open Babel estimate)")
+    ap.add_argument("--enumerate-tautomers", action="store_true", help="dock tautomer variants (capped)")
+    ap.add_argument("--enumerate-stereoisomers", action="store_true", help="dock stereoisomer variants (capped)")
     ap.add_argument("--allow-unvalidated", action="store_true",
                     help="EXPLORATORY: continue even if the protocol is not validated (outputs are labelled UNVALIDATED)")
     a = ap.parse_args(argv)
@@ -361,11 +431,17 @@ def main(argv=None):
     if a.weights: weights.update(json.load(open(a.weights)))
 
     pdb_txt, pid = load_pdb(a.pdb, a.out)
-    prot, hets = parse(pdb_txt)
-    rec_pdb, rec_qt = prep_receptor(prot, a.out, a.ph)
-    log(f"target {pid}: {len(prot)} protein atoms")
+    prot, hets = parse(pdb_txt, a.model)
+    keep_codes = set()
+    if a.keep_waters: keep_codes |= WATER_CODES
+    if a.keep_metals: keep_codes |= METAL_CODES
+    if a.keep_cofactors: keep_codes |= {c.strip().upper() for c in a.keep_cofactors.split(",") if c.strip()}
+    kept_het = [l for (res, ch, num), lines in hets.items() if res in keep_codes for l in lines]
+    rec_lines = prot + kept_het
+    rec_pdb, rec_qt = prep_receptor(rec_lines, a.out, a.ph)
+    log(f"target {pid}: {len(prot)} protein atoms, model {a.model}, kept het atoms {len(kept_het)}")
 
-    val = {"target": pid, "protocol_validated": False}
+    val = {"target": pid, "protocol_validated": False, "model": a.model, "kept_het_codes": sorted(keep_codes), "ligand_ph": a.ligand_ph, "enumerate_tautomers": a.enumerate_tautomers, "enumerate_stereoisomers": a.enumerate_stereoisomers}
     xtal_mol = None; pocket_lig_xyz = None; ref_mol = None
     pick = pick_ligand(hets, a.ligand_id, a.ligand_copy)
     if pick:
@@ -446,7 +522,7 @@ def main(argv=None):
     if box_note: val["box_note"] = box_note
     log("box center", val["grid_center"], "size", val["grid_size"])
 
-    rec = Receptor(prot, set())
+    rec = Receptor(rec_lines, set())
     key = rec.key_from_ligand(pocket_lig_xyz, 4.0) if pocket_lig_xyz is not None else set()
     rec.key = key
     val["key_residues"] = sorted(f"{r[2] if len(r)>2 else ''}{r[0]}:{r[1]}" for r in key)
@@ -503,6 +579,23 @@ def main(argv=None):
     lib = list(csv.DictReader(open(a.library)))
     if a.ref_smiles and not pick:
         lib.insert(0, {"name": a.ref_name + " (control)", "smiles": a.ref_smiles})
+    names = [str(it.get("name") or "").strip() for it in lib]
+    dup = sorted({n for n in names if names.count(n) > 1})
+    if dup: sys.exit("ERROR: duplicate compound name(s) in library: " + ", ".join(dup) + ". Rename them; results are keyed by name.")
+    if a.ligand_ph is not None or a.enumerate_tautomers or a.enumerate_stereoisomers:
+        expanded = []
+        for it in lib:
+            try:
+                variants = enumerate_variants(it["smiles"], a.enumerate_tautomers, a.enumerate_stereoisomers, a.ligand_ph)
+            except Exception as e:
+                expanded.append(it); log("variant enumeration failed for", it["name"], e); continue
+            if len(variants) == 1:
+                expanded.append({"name": it["name"], "smiles": variants[0]})
+            else:
+                for i, v in enumerate(variants, 1):
+                    expanded.append({"name": f"{it['name']}__v{i}", "smiles": v})
+        lib = expanded
+        log(f"ligand variants: {len(lib)} form(s) to dock")
     rows, best_blocks, best_mols, all_pose_rows = [], {}, {}, []
     pose_store = {}
     # The Stop button asks for a clean stop by writing this file; it is checked between compounds, so
@@ -547,7 +640,7 @@ def main(argv=None):
         log(f"  best pose #{best['pose']} vina {best['vina']:.2f} composite {best['score']:.3f}")
 
     ok = [r for r in rows if "error" not in r]
-    ok.sort(key=lambda r: -r["score"])
+    ok.sort(key=lambda r: (r["vina_top_pose"], -r["score"]))  # Vina score is primary; composite is auxiliary
     for i, r in enumerate(ok): r["rank"] = i + 1
     if os.path.exists(stop_file):
         log(f"stopped by you: {len(ok)} of {len(lib)} compound(s) docked, their results are saved")
@@ -569,7 +662,20 @@ def main(argv=None):
         for r in all_pose_rows:
             w.writerow([round(r[c], 3) if isinstance(r.get(c), float) else r.get(c) for c in acols]
                        + [int((r["compound"], r["pose"]) in chosen)])
-    json.dump(ok, open(os.path.join(a.out, "ranked.json"), "w"), indent=2, default=float)
+    failed = [r for r in rows if "error" in r]
+    with open(os.path.join(a.out, "ranked.csv"), "a", newline="") as f:
+        w = csv.writer(f)
+        for r in failed:
+            w.writerow(["", r["compound"]] + [""] * 12 + [r["smiles"]])
+    json.dump({"ranked": ok, "failed": failed}, open(os.path.join(a.out, "ranked.json"), "w"), indent=2, default=float)
+    try:
+        import adme as _adme
+        _res = _adme.analyse([{"name": it["name"], "smiles": it["smiles"]} for it in lib])
+        with open(os.path.join(a.out, "adme.csv"), "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=_adme.CSV_FIELDS); w.writeheader()
+            for r in _adme.csv_rows(_res): w.writerow(r)
+    except Exception as e:
+        log("ADME export failed (docking results unaffected):", e)
     json.dump(pose_store, open(os.path.join(a.out, "poses.json"), "w"))
     open(os.path.join(a.out, "receptor_used.pdb"), "w").write("\n".join(prot) + "\nEND\n")
 
@@ -603,7 +709,7 @@ def main(argv=None):
               f"({val['validation_rule']})"]
     else:
         L.append(f"- {val.get('validation_note')}")
-    L += ["", "## 2. Heuristic shortlist (multi-criteria; weights are unbenchmarked defaults)", "",
+    L += ["", "## 2. Ranking by Vina score (primary); composite is an auxiliary multi-criteria aid (weights unbenchmarked)", "",
           "| Rank | Compound | Pose | Composite | Vina | LE | Key-res | Polar contacts | Consensus | Strain | Clash |",
           "|---|---|---|---|---|---|---|---|---|---|---|"]
     f2 = lambda x: "-" if x is None else f"{x:.2f}"
@@ -615,9 +721,10 @@ def main(argv=None):
           + (" (" + ", ".join(r['compound'] for r in diff) + ")" if diff else ""),
           "", "Composite = weighted mix of: " + ", ".join(f"{k} {v}" for k, v in weights.items())
           + "; x0.5 if steric clash. Weights are adjustable (--weights).",
+          "", "## Failed compounds", ""] + ([f"- {r['compound']}: {r['error']}" for r in failed] or ["- none"]) + [
           "", "## 3. Limits",
           "- Vina scores are estimates, not binding free energies; do not compare across targets.",
-          "- Receptor rigid; ligands exactly as written in SMILES (no pH enumeration).",
+          "- Receptor rigid; ligand pH/tautomer/stereoisomer handling only when the corresponding options are enabled (estimates).",
           "- Strain = MMFF94 vs best of 40 random conformers; a rough estimate.",
           "- Polar contacts = N/O...N/O distance 2.4-3.4 A only; not proof of hydrogen bonds (no angle/donor-acceptor check).",
           "- Every pose is scored in all_poses_audit.csv; the shortlist is a heuristic, not a proof of the best pose.",

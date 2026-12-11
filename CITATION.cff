@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Abdulwahhab Vina Workflow"
+type: software
+authors:
+  - name: "Abdulwahhab"
+repository-code: "https://github.com/Mwahhab9595/muse-abdulwahhab-autodock-vina-workflow"
+license: GPL-2.0-only
+abstract: "Local AutoDock Vina docking workflow with redocking validation, multi-criteria pose review, 2D/3D display and ADME estimates."

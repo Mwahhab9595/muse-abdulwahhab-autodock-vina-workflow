@@ -329,7 +329,7 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
  <div id="chbox" class="note"></div>
  <div id="sug"></div>
  <div id="v1" class="viewer hide" style="margin-top:12px"></div>
- <div class="note">Protein preparation is automatic: only protein atoms are kept (water, ions and cofactors are removed), hydrogens are added at the pH set in Settings, and chains you do not tick are removed. Check that your site does not need a removed cofactor or metal.</div>
+ <div class="note">Protein preparation is automatic: protein atoms are kept; waters/metals/cofactors are removed unless enabled in Settings, hydrogens are added at the pH set in Settings, and chains you do not tick are removed. Check that your site does not need a removed cofactor or metal.</div>
  <div style="margin-top:12px"><button class="btn" data-go="p2">Next: compounds</button></div>
 </div></section>
 
@@ -1263,7 +1263,7 @@ $('pngdl').onclick=()=>{if(!diagData)return;const img=new Image();img.onload=()=
 // ---------- guide/selftest
 $('selftest').onclick=async()=>{$('stres').innerHTML='Running the known-protein check (3PTB redock, about 1-2 minutes)...';const {ok,j}=await J('/api/selftest',{});if(!ok){$('stres').innerHTML='<div class="alert a-bad">'+esc(j.error)+'</div>';return}startPoll(j.id)};
 // ---------- settings/about
-const SL={exhaustiveness:'Exhaustiveness (search effort, 1-128)',num_poses:'Poses per compound (1-20)',seed:'Random seed (same seed = same result)',cpu:'CPU cores (0 = all)',scoring:'Scoring function (vina or vinardo)',energy_range:'Energy range (kcal/mol)',min_rmsd:'Minimum RMSD between poses (A)',padding:'Box padding around the site (A)',min_box:'Minimum box size (A)',max_box:'Maximum box size (A)',rmsd_cutoff:'Validation RMSD limit (A)',ph:'Protein pH for hydrogens',vina_path:'Vina program path (empty = bundled)'};
+const SL={exhaustiveness:'Exhaustiveness (search effort, 1-128)',num_poses:'Poses per compound (1-20)',seed:'Random seed (same seed = same result)',cpu:'CPU cores (0 = all)',scoring:'Scoring function (vina or vinardo)',energy_range:'Energy range (kcal/mol)',min_rmsd:'Minimum RMSD between poses (A)',padding:'Box padding around the site (A)',min_box:'Minimum box size (A)',max_box:'Maximum box size (A)',rmsd_cutoff:'Validation RMSD limit (A)',ph:'Protein pH for hydrogens',keep_waters:'Keep waters in receptor prep (0/1)',keep_metals:'Keep metals in receptor prep (0/1)',ligand_ph:'Ligand protonation pH (0 = off)',enumerate_tautomers:'Enumerate tautomers (0/1)',enumerate_stereoisomers:'Enumerate stereoisomers (0/1)',vina_path:'Vina program path (empty = bundled)'};
 const SH={exhaustiveness:'Higher = slower, more thorough. 8 is the Vina default; use 32 or more for final runs.'};
 let setLimits={};
 async function loadSettings(){const {j}=await J('/api/settings');setLimits=j.limits;

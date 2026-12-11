@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0
+- mmCIF input, multi-model selection, keep waters/metals/cofactors options.
+- Ligand pH protonation and optional tautomer/stereoisomer enumeration.
+- Vina-score-primary ranking; composite auxiliary. Failed compounds reported; CLI adme.csv.
+- Multi-seed redocking benchmark, CI, CITATION.cff, pinned build dependencies, Vina checksum verification.
+
 ## 1.9.7 (Muse edition)
 - Circle-text controls for the 2D diagram: text size, bold on/off, name format
   (Asp189 / ASP189 / D189) and text colour (auto contrast or a picked colour).

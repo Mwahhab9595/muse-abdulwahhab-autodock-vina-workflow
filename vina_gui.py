@@ -44,10 +44,10 @@ DIAGRAM_DEFAULTS = {"preset": "calm", "rescolor": "type", "bg": "light", "font":
                     "col_hbond": "#0e7c86", "col_hydrophobic": "#b7791f", "col_ionic": "#b3402e", "col_pi": "#64748b"}
 DEFAULTS = {"exhaustiveness": 8, "num_poses": 10, "seed": 42, "cpu": 0, "scoring": "vina", "energy_range": 3.0,
             "min_rmsd": 1.0, "padding": 5.0, "min_box": 20.0, "max_box": 40.0, "rmsd_cutoff": 2.0, "ph": 7.4,
-            "vina_path": "", "theme": "dark", "display": dict(DISPLAY_DEFAULTS), "diagram": dict(DIAGRAM_DEFAULTS)}
+            "vina_path": "", "keep_waters": 0, "keep_metals": 0, "ligand_ph": 0, "enumerate_tautomers": 0, "enumerate_stereoisomers": 0, "theme": "dark", "display": dict(DISPLAY_DEFAULTS), "diagram": dict(DIAGRAM_DEFAULTS)}
 LIMITS = {"exhaustiveness": (1, 128), "num_poses": (1, 20), "seed": (0, 2**31 - 1), "cpu": (0, 256),
           "energy_range": (0.5, 10), "min_rmsd": (0, 5), "padding": (0, 15), "min_box": (10, 60),
-          "max_box": (20, 60), "rmsd_cutoff": (0.5, 5), "ph": (4, 10)}
+          "max_box": (20, 60), "rmsd_cutoff": (0.5, 5), "ph": (4, 10), "keep_waters": (0, 1), "keep_metals": (0, 1), "ligand_ph": (0, 10), "enumerate_tautomers": (0, 1), "enumerate_stereoisomers": (0, 1)}
 
 def clean_diagram(v):
     """Validate the 2D diagram settings; anything unknown or out of range falls back to the default."""
@@ -293,7 +293,7 @@ def filter_chains(text, keep, het=True):
         if l.startswith("ENDMDL"): break
         if len(l) > 21 and l[21] in keep:
             if l.startswith("ATOM"): out.append(l)
-            elif het and l.startswith("HETATM") and l[17:20].strip() not in ("HOH", "WAT", "DOD"): out.append(l)
+            elif het and l.startswith("HETATM"): out.append(l)  # dockflow decides which het groups enter prep
     return "\n".join(out) + "\nEND\n"
 
 def prot_lines_for(p):
@@ -527,6 +527,11 @@ def start_job(p):
           "--min-rmsd", str(st["min_rmsd"]), "--padding", str(st["padding"]), "--min-box", str(st["min_box"]),
           "--max-box", str(st["max_box"]), "--rmsd-cutoff", str(st["rmsd_cutoff"]), "--ph", str(st["ph"])]
     if st["vina_path"]: cmd += ["--vina-path", st["vina_path"]]
+    if st.get("keep_waters"): cmd.append("--keep-waters")
+    if st.get("keep_metals"): cmd.append("--keep-metals")
+    if st.get("ligand_ph"): cmd += ["--ligand-ph", str(st["ligand_ph"])]
+    if st.get("enumerate_tautomers"): cmd.append("--enumerate-tautomers")
+    if st.get("enumerate_stereoisomers"): cmd.append("--enumerate-stereoisomers")
     m = p.get("box_method") or "cocrystal"; boxdesc = ""
     if m == "cocrystal":
         if lig: cmd += ["--ligand-id", lig]
