@@ -125,10 +125,10 @@ def detect_interactions(mol, prot_lines):
 COLORS = {"hbond": "#0e7c86", "hydrophobic": "#b7791f", "pi": "#64748b", "ionic": "#b3402e"}
 LABELS = {"hbond": "Hydrogen bond", "hydrophobic": "Hydrophobic", "pi": "Pi stacking", "ionic": "Ionic / salt bridge"}
 def _rescolor(rn):
-    if rn in HYDROPHOBIC: return "#e7efe1"
-    if rn in POS: return "#e1eaf6"
-    if rn in NEG: return "#f6e4df"
-    return "#e9e7f0"
+    if rn in HYDROPHOBIC: return "#f0b84a"
+    if rn in POS: return "#4a90d9"
+    if rn in NEG: return "#e85d4f"
+    return "#2db3a4"
 
 def pocket_residues(mol, prot_lines, cutoff=5.5):
     """Protein residues with at least one atom within `cutoff` A of the ligand (the pocket).
@@ -202,28 +202,28 @@ def _draw_rot(A, B):
 
 # ------------------------------------------------------------------ 2D diagram colours
 DIAGRAM_PRESETS = {
-    "calm": {"bg": "#fbfcfe", "circle_hydrophobic": "#e7efe1", "circle_polar": "#e9e7f0",
-             "circle_positive": "#e1eaf6", "circle_negative": "#f6e4df", "circle_pocket": "#eef1f5",
+    "calm": {"bg": "#fbfcfe", "circle_hydrophobic": "#f0b84a", "circle_polar": "#2db3a4",
+             "circle_positive": "#4a90d9", "circle_negative": "#e85d4f", "circle_pocket": "#aebfd2",
              "circle_border": "#33507c", "hbond": "#0e7c86", "hydrophobic": "#b7791f",
              "ionic": "#b3402e", "pi": "#64748b"},
-    "navy_gold": {"bg": "#0b1526", "circle_hydrophobic": "#17324a", "circle_polar": "#1d2c4a",
-                  "circle_positive": "#213a5c", "circle_negative": "#402d38", "circle_pocket": "#13233c",
+    "navy_gold": {"bg": "#0b1526", "circle_hydrophobic": "#d99a2b", "circle_polar": "#1f9e93",
+                  "circle_positive": "#3d7fc4", "circle_negative": "#d84f42", "circle_pocket": "#33506e",
                   "circle_border": "#c9a45c", "hbond": "#35b6ac", "hydrophobic": "#d9a441",
                   "ionic": "#e0655a", "pi": "#8fb3d9"},
-    "sage": {"bg": "#f7f8f2", "circle_hydrophobic": "#dfe9d5", "circle_polar": "#e8e4d8",
-             "circle_positive": "#dbe7e2", "circle_negative": "#f0ddd3", "circle_pocket": "#eef0e7",
+    "sage": {"bg": "#f7f8f2", "circle_hydrophobic": "#d9a83f", "circle_polar": "#3da58c",
+             "circle_positive": "#5b8fc4", "circle_negative": "#d96a4f", "circle_pocket": "#9fb4a4",
              "circle_border": "#5c7161", "hbond": "#3f7d6b", "hydrophobic": "#a67c2e",
              "ionic": "#b3543f", "pi": "#718355"},
-    "slate_plum": {"bg": "#f8f7fa", "circle_hydrophobic": "#e3e8ef", "circle_polar": "#e9e2ee",
-                   "circle_positive": "#dde7f3", "circle_negative": "#f3e0e4", "circle_pocket": "#eef0f4",
+    "slate_plum": {"bg": "#f8f7fa", "circle_hydrophobic": "#e0aa4e", "circle_polar": "#35a3a5",
+                   "circle_positive": "#5b84c9", "circle_negative": "#d95d6a", "circle_pocket": "#a7b0c2",
                    "circle_border": "#4b5875", "hbond": "#4f7fa8", "hydrophobic": "#a97a3f",
                    "ionic": "#b04a5a", "pi": "#7a6a9c"},
-    "publication": {"bg": "#ffffff", "circle_hydrophobic": "#eef2e8", "circle_polar": "#eef0f3",
-                    "circle_positive": "#e4edf7", "circle_negative": "#f7e8e4", "circle_pocket": "#f2f3f5",
+    "publication": {"bg": "#ffffff", "circle_hydrophobic": "#e69f00", "circle_polar": "#009e8c",
+                    "circle_positive": "#0072b2", "circle_negative": "#d55e00", "circle_pocket": "#b9c4cf",
                     "circle_border": "#334155", "hbond": "#0072b2", "hydrophobic": "#e69f00",
                     "ionic": "#d55e00", "pi": "#666666"},
-    "midnight_teal": {"bg": "#071a1f", "circle_hydrophobic": "#12333a", "circle_polar": "#17303d",
-                      "circle_positive": "#18394d", "circle_negative": "#3d2c33", "circle_pocket": "#0e2931",
+    "midnight_teal": {"bg": "#071a1f", "circle_hydrophobic": "#d99a2b", "circle_polar": "#1fae9d",
+                      "circle_positive": "#3f8fd2", "circle_negative": "#e05a4a", "circle_pocket": "#2c5468",
                       "circle_border": "#5fb3ad", "hbond": "#45c4b0", "hydrophobic": "#d2a24c",
                       "ionic": "#e07a63", "pi": "#93b8cc"},
 }
@@ -316,7 +316,7 @@ def _projected_layout(spots, atoms_px, bonds, bounds):
                 t = 0.0 if den <= 1e-9 else max(0.0, min(1.0, float((pos[i] - a) @ ab) / den))
                 q = a + ab * t; d = float(np.linalg.norm(pos[i] - q))
                 if best is None or d < best[0]: best = (d, q)
-            need = rad[i] + 10.0
+            need = rad[i] + 26.0  # clear heteroatom labels, not just bond lines
             if best and best[0] < need:
                 v = pos[i] - best[1]
                 if float(np.linalg.norm(v)) < 1e-6: v = pos[i] - centre
@@ -358,6 +358,19 @@ def _res_label(resname, resnum, chain):
     return lab + (":" + chain if chain.strip() else "")
 
 
+def _uniform_ligand_scale(bbox_w, bbox_h, median_bond_px, target_bond_px=54.0,
+                          max_w=380.0, max_h=280.0):
+    """One scale for both axes: correct proportions for any molecule size.
+
+    Small/medium ligands are drawn at a consistent median bond length; a large
+    ligand is shrunk proportionally only as much as needed to fit the box.
+    The same factor is applied to x and y, so aspect ratio, bond-length ratios
+    and angles from the RDKit 2D depiction are never distorted."""
+    bw = max(float(bbox_w), 1.0); bh = max(float(bbox_h), 1.0)
+    bond = max(float(median_bond_px), 1.0)
+    return min(float(target_bond_px) / bond, float(max_w) / bw, float(max_h) / bh)
+
+
 def diagram_svg(mol, prot_lines, title="", opts=None):
     """2D interaction diagram.
 
@@ -381,8 +394,8 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     SHOW_DIST = o.get("distlabels", "on") != "off"
     MONO = o.get("rescolor") == "mono"
     INTERCOL = o.get("rescolor") == "inter"      # colour the circles by interaction type
-    RAD = 48.0 * FS                              # interacting-residue circle radius (grows with font)
-    RAD_REST = 42.0 * FS                         # other pocket residues: slightly smaller circles
+    RAD = 40.0 * FS                              # interacting-residue circle radius (grows with font)
+    RAD_REST = 35.0 * FS                         # other pocket residues: slightly smaller circles
     def rescol(rn):
         if MONO: return PAL["circle_pocket"]
         if rn in HYDROPHOBIC: return PAL["circle_hydrophobic"]
@@ -398,14 +411,14 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     _present = [k for k in COLORS if any(i["type"] == k for i in inter)]
     _rows = len(_present) + (1 if (pocket and SHOW_REST) else 0)
     TOP = 66.0
-    LEGH = 76.0 if _rows else 24.0
+    LEGH = 108.0 if _rows else 24.0
     HUSE = H - LEGH
-    def draw(pad):
+    def draw(pad, line_w=3.4, font_px=36):
         dr = rdMolDraw2D.MolDraw2DSVG(W, H)
         opts_ = dr.drawOptions()
         opts_.padding = pad; opts_.addAtomIndices = False
-        opts_.bondLineWidth = 3.4   # stays readable at the smaller ligand scale
-        try: opts_.fixedFontSize = 36   # heteroatom labels stay readable at the smaller scale
+        opts_.bondLineWidth = line_w
+        try: opts_.fixedFontSize = font_px
         except Exception: pass
         try:  # muted, print-friendly heteroatom colours
             _carbon = (0.88, 0.92, 0.97) if DARK_BG else (0.10, 0.14, 0.24)
@@ -420,8 +433,8 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         pxs = {i: dr.GetDrawCoords(i) for i in range(m2.GetNumAtoms())}
         return dr.GetDrawingText(), pxs
     svg, px = draw(0.06)
-    # Centre the ligand in the usable area at a modest, consistent size: big enough to read,
-    # small enough that the large residue circles around it carry equal visual weight.
+    # Centre the ligand at a consistent bond length (see _uniform_ligand_scale):
+    # proportions are correct whatever the molecule size, never stretched to fill a box.
     # The RDKit drawing is wrapped in the same transform.
     class _Pt:
         __slots__ = ("x", "y")
@@ -429,8 +442,19 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     _xs = [px[i].x for i in px] or [W / 2]; _ys = [px[i].y for i in px] or [H / 2]
     _bw = max(max(_xs) - min(_xs), 1.0); _bh = max(max(_ys) - min(_ys), 1.0)
     _cx, _cy = (min(_xs) + max(_xs)) / 2.0, (min(_ys) + max(_ys)) / 2.0
-    _scale = min(330.0 / _bw, 250.0 / _bh)
-    _scale = max(0.3, min(1.15, _scale))
+    _bond_px = [math.hypot(px[b.GetBeginAtomIdx()].x - px[b.GetEndAtomIdx()].x,
+                           px[b.GetBeginAtomIdx()].y - px[b.GetEndAtomIdx()].y)
+                for b in m2.GetBonds()]
+    _bond_px.sort()
+    _median_bond = _bond_px[len(_bond_px) // 2] if _bond_px else max(_bw, _bh)
+    _scale = _uniform_ligand_scale(_bw, _bh, _median_bond)
+    # Redraw once with stroke/font compensated for the uniform scale, so a large
+    # molecule shrunk to fit does not get hairline bonds or tiny heteroatom labels,
+    # and a small molecule at standard bond length does not get bloated strokes.
+    svg, px = draw(0.06, line_w=max(2.0, min(9.0, 3.4 / _scale)),
+                   font_px=max(24, min(90, round(36 / _scale))))
+    _xs = [px[i].x for i in px] or [W / 2]; _ys = [px[i].y for i in px] or [H / 2]
+    _cx, _cy = (min(_xs) + max(_xs)) / 2.0, (min(_ys) + max(_ys)) / 2.0
     _tx, _ty = W / 2.0, (TOP + HUSE) / 2.0
     _tf = f"translate({_tx:.1f} {_ty:.1f}) scale({_scale:.4f}) translate({-_cx:.1f} {-_cy:.1f})"
     px = {i: _Pt(_tx + (px[i].x - _cx) * _scale, _ty + (px[i].y - _cy) * _scale) for i in px}
@@ -474,7 +498,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
 
     for sp in spots:
         sp["label"] = _res_label(sp["rn"], sp["num"], sp["ch"])
-        sp["tfs"] = label_fs(sp["label"], 17.0 * FS if sp["kind"] == "inter" else 15.0 * FS, sp["lr"])
+        sp["tfs"] = label_fs(sp["label"], 15.0 * FS if sp["kind"] == "inter" else 13.5 * FS, sp["lr"])
         _w = 0.62 * sp["tfs"] * max(1, len(sp["label"])); _h = 1.15 * sp["tfs"]
         sp["rl"] = max(sp["lr"], math.hypot(_w / 2.0, _h / 2.0))
 
@@ -539,16 +563,17 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                     _pw = dw + 14.0; _ph = dh + 7.0
                     body.append(f'<rect x="{mx-_pw/2:.1f}" y="{my-3-_ph/2:.1f}" width="{_pw:.1f}" height="{_ph:.1f}" rx="{_ph/2:.1f}" fill="{BG}" stroke="{COL[kind]}" stroke-width="1.1" opacity="0.96"/>')
                     body.append(f'<text x="{mx:.1f}" y="{my-3+0.36*dfs:.1f}" font-size="{dfs:.1f}" font-weight="600" fill="{COL[kind]}" text-anchor="middle" font-family="Arial">{dtxt}</text>')
-        fill = COL[kinds[0]] if INTERCOL else rescol(rn)   # by interaction type, or by residue type
-        body.append(f'<circle data-residue="{label}" data-layout="projected" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{fill}" stroke="{PAL["circle_border"]}" stroke-width="1.6"/>')
-        body.append(f'<circle cx="{cx:.1f}" cy="{cy-s["lr"]+14:.1f}" r="6" fill="{COL[kinds[0]]}"/>')
+        _prio = ("ionic", "hbond", "pi", "hydrophobic")  # strongest interaction colours the circle
+        fill = COL[next(k for k in _prio if k in kinds)] if INTERCOL else rescol(rn)
+        body.append(f'<circle data-residue="{label}" data-layout="projected" data-colour-mode="{"interaction" if INTERCOL else "residue-type"}" data-fill="{fill}" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{fill}" stroke="{PAL["circle_border"]}" stroke-width="1.6"/>')
+        body.append(f'<circle cx="{cx:.1f}" cy="{cy-s["lr"]+11:.1f}" r="5" fill="{COL[kinds[0]]}"/>')
         body.append(f'<text x="{cx:.1f}" y="{cy+9+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="700" text-anchor="middle" fill="{_contrast_text(fill)}" font-family="Arial">{label}</text>')
     # ---- the rest of the pocket: same geometry-driven placement, drawn smaller and dashed
     for s in spots:
         if s["kind"] != "rest" or not SHOW_REST: continue
         cx, cy = s["x"], s["y"]
         rl = s["label"]; rfs = s["tfs"]
-        body.append(f'<circle data-residue="{rl}" data-layout="projected" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.62" stroke="{PAL["circle_border"]}" stroke-opacity="0.62" stroke-width="1.2" stroke-dasharray="5,4"/>')
+        body.append(f'<circle data-residue="{rl}" data-layout="projected" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.82" stroke="{PAL["circle_border"]}" stroke-opacity="0.8" stroke-width="1.2" stroke-dasharray="5,4"/>')
         body.append(f'<text x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{_contrast_text(rescol(s["rn"]))}" font-family="Arial" font-weight="600">{rl}</text>')
     # ---- title and legend panel
     _panel = "#101f38" if DARK_BG else "#eef3f7"
@@ -559,7 +584,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     rows = [("line", k) for k in present] + ([("dash", "pocket")] if (rest and SHOW_REST) else [])
     if rows:
         leg.append(f'<rect x="18" y="{H-LEGH+10:.1f}" width="{W-36}" height="{LEGH-20:.1f}" rx="14" fill="{_panel}" stroke="{_pline}"/>')
-        _lx = 42.0; _ly = H - LEGH / 2 + 4
+        _lx = 42.0; _ly = H - LEGH + 34
         for kind, k in rows:
             _txt = LABELS[k] if kind == "line" else "Other pocket residue (within 5.5 A)"
             _iw = 52 + 7.2 * FS * len(_txt) + 26
@@ -572,6 +597,24 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                 leg.append(f'<circle cx="{_lx+17:.1f}" cy="{_ly-4:.1f}" r="11" fill="{PAL["circle_pocket"]}" fill-opacity="0.8" stroke="{PAL["circle_border"]}" stroke-dasharray="4,3"/>')
             leg.append(f'<text x="{_lx+44:.1f}" y="{_ly:.1f}" font-size="{13*FS:.1f}" font-family="Arial" fill="{TX}">{_txt}</text>')
             _lx += _iw
+        # Second legend row explains the circle colours in the active mode.
+        _ly2 = H - 26
+        _lx2 = 42.0
+        if INTERCOL:
+            leg.append(f'<text x="{_lx2}" y="{_ly2}" font-size="{12.5*FS:.1f}" font-weight="700" font-family="Arial" fill="{TX}">Circle = interaction:</text>')
+            _lx2 += 132 * FS
+            for k in present:
+                leg.append(f'<circle cx="{_lx2+9:.1f}" cy="{_ly2-4:.1f}" r="9" fill="{COL[k]}" stroke="{PAL["circle_border"]}"/>')
+                leg.append(f'<text x="{_lx2+24:.1f}" y="{_ly2}" font-size="{12.5*FS:.1f}" font-family="Arial" fill="{TX}">{LABELS[k]}</text>')
+                _lx2 += 24 + 7.0 * FS * len(LABELS[k]) + 22
+        elif not MONO:
+            leg.append(f'<text x="{_lx2}" y="{_ly2}" font-size="{12.5*FS:.1f}" font-weight="700" font-family="Arial" fill="{TX}">Circle = residue type:</text>')
+            _lx2 += 142 * FS
+            for _lab, _key in (("Hydrophobic", "circle_hydrophobic"), ("Polar", "circle_polar"),
+                               ("Positive", "circle_positive"), ("Negative", "circle_negative")):
+                leg.append(f'<circle cx="{_lx2+9:.1f}" cy="{_ly2-4:.1f}" r="9" fill="{PAL[_key]}" stroke="{PAL["circle_border"]}"/>')
+                leg.append(f'<text x="{_lx2+24:.1f}" y="{_ly2}" font-size="{12.5*FS:.1f}" font-family="Arial" fill="{TX}">{_lab}</text>')
+                _lx2 += 24 + 7.0 * FS * len(_lab) + 22
     # Assemble: clean background with a faint dot grid, the centred/scaled RDKit ligand drawing
     # (its own white background rect removed), then interactions, residue circles, title and legend.
     _i = svg.index(">", svg.index("<svg")) + 1

@@ -36,9 +36,9 @@ DIAGRAM_COLOR_KEYS = ("col_bg", "col_circle_hydrophobic", "col_circle_polar", "c
                       "col_circle_negative", "col_circle_pocket", "col_circle_border",
                       "col_hbond", "col_hydrophobic", "col_ionic", "col_pi")
 DIAGRAM_DEFAULTS = {"preset": "calm", "rescolor": "type", "bg": "light", "font": 1.0, "rest": "on", "distlabels": "on",
-                    "col_bg": "#fbfcfe", "col_circle_hydrophobic": "#e7efe1", "col_circle_polar": "#e9e7f0",
-                    "col_circle_positive": "#e1eaf6", "col_circle_negative": "#f6e4df",
-                    "col_circle_pocket": "#eef1f5", "col_circle_border": "#33507c",
+                    "col_bg": "#fbfcfe", "col_circle_hydrophobic": "#f0b84a", "col_circle_polar": "#2db3a4",
+                    "col_circle_positive": "#4a90d9", "col_circle_negative": "#e85d4f",
+                    "col_circle_pocket": "#aebfd2", "col_circle_border": "#33507c",
                     "col_hbond": "#0e7c86", "col_hydrophobic": "#b7791f", "col_ionic": "#b3402e", "col_pi": "#64748b"}
 DEFAULTS = {"exhaustiveness": 8, "num_poses": 10, "seed": 42, "cpu": 0, "scoring": "vina", "energy_range": 3.0,
             "min_rmsd": 1.0, "padding": 5.0, "min_box": 20.0, "max_box": 40.0, "rmsd_cutoff": 2.0, "ph": 7.4,

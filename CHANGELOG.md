@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.9.5 (Muse edition)
+- 2D residue circles are a little smaller (40/35 px) with readable labels, and their
+  colours are now vivid yet harmonious by residue type (hydrophobic amber, polar teal,
+  positive blue, negative coral) in every preset, still fully customisable in settings.
+- Circle colouring can switch between residue type and interaction type
+  (H-bond / hydrophobic / pi / ionic, coloured by the closest interaction); the legend
+  explains the active mode and the choice is reflected in SVG/PNG export.
+- The ligand is drawn with correct proportions whatever its size: one uniform scale
+  for both axes at a consistent median bond length, shrunk proportionally only when a
+  large molecule must fit. Aspect ratio, bond-length ratios and angles are never
+  distorted; stroke and heteroatom font are compensated for the scale.
+
 ## 1.9.4 (Muse edition)
 - 2D interaction diagram residues are now placed by projecting their real pocket
   coordinates into the ligand plane, preserving direction and relative distance.

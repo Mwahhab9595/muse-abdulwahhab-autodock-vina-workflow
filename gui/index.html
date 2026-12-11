@@ -451,11 +451,11 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
     <div class="note" style="margin:8px 0 2px">Circles &amp; background</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
      <div><label>Background</label><input type="color" data-d2c="bg" value="#fbfcfe"></div>
-     <div><label>Hydrophobic circles</label><input type="color" data-d2c="circle_hydrophobic" value="#e7efe1"></div>
-     <div><label>Polar circles</label><input type="color" data-d2c="circle_polar" value="#e9e7f0"></div>
-     <div><label>Positive circles</label><input type="color" data-d2c="circle_positive" value="#e1eaf6"></div>
-     <div><label>Negative circles</label><input type="color" data-d2c="circle_negative" value="#f6e4df"></div>
-     <div><label>Pocket / mono circles</label><input type="color" data-d2c="circle_pocket" value="#eef1f5"></div>
+     <div><label>Hydrophobic circles</label><input type="color" data-d2c="circle_hydrophobic" value="#f0b84a"></div>
+     <div><label>Polar circles</label><input type="color" data-d2c="circle_polar" value="#2db3a4"></div>
+     <div><label>Positive circles</label><input type="color" data-d2c="circle_positive" value="#4a90d9"></div>
+     <div><label>Negative circles</label><input type="color" data-d2c="circle_negative" value="#e85d4f"></div>
+     <div><label>Pocket / mono circles</label><input type="color" data-d2c="circle_pocket" value="#aebfd2"></div>
      <div><label>Circle border</label><input type="color" data-d2c="circle_border" value="#33507c"></div>
     </div>
     <div class="note" style="margin:8px 0 2px">Interaction lines</div>
@@ -541,12 +541,12 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const CSRF=document.querySelector('meta[name=csrf-token]').content;
 const J=async(u,b)=>{const r=await fetch(u,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':CSRF},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}return {ok:r.ok,j}};
 const D2PRESETS={
- calm:{bg:'light',col:{bg:'#fbfcfe',circle_hydrophobic:'#e7efe1',circle_polar:'#e9e7f0',circle_positive:'#e1eaf6',circle_negative:'#f6e4df',circle_pocket:'#eef1f5',circle_border:'#33507c',hbond:'#0e7c86',hydrophobic:'#b7791f',ionic:'#b3402e',pi:'#64748b'}},
- navy_gold:{bg:'dark',col:{bg:'#0b1526',circle_hydrophobic:'#17324a',circle_polar:'#1d2c4a',circle_positive:'#213a5c',circle_negative:'#402d38',circle_pocket:'#13233c',circle_border:'#c9a45c',hbond:'#35b6ac',hydrophobic:'#d9a441',ionic:'#e0655a',pi:'#8fb3d9'}},
- sage:{bg:'light',col:{bg:'#f7f8f2',circle_hydrophobic:'#dfe9d5',circle_polar:'#e8e4d8',circle_positive:'#dbe7e2',circle_negative:'#f0ddd3',circle_pocket:'#eef0e7',circle_border:'#5c7161',hbond:'#3f7d6b',hydrophobic:'#a67c2e',ionic:'#b3543f',pi:'#718355'}},
- slate_plum:{bg:'light',col:{bg:'#f8f7fa',circle_hydrophobic:'#e3e8ef',circle_polar:'#e9e2ee',circle_positive:'#dde7f3',circle_negative:'#f3e0e4',circle_pocket:'#eef0f4',circle_border:'#4b5875',hbond:'#4f7fa8',hydrophobic:'#a97a3f',ionic:'#b04a5a',pi:'#7a6a9c'}},
- publication:{bg:'light',col:{bg:'#ffffff',circle_hydrophobic:'#eef2e8',circle_polar:'#eef0f3',circle_positive:'#e4edf7',circle_negative:'#f7e8e4',circle_pocket:'#f2f3f5',circle_border:'#334155',hbond:'#0072b2',hydrophobic:'#e69f00',ionic:'#d55e00',pi:'#666666'}},
- midnight_teal:{bg:'dark',col:{bg:'#071a1f',circle_hydrophobic:'#12333a',circle_polar:'#17303d',circle_positive:'#18394d',circle_negative:'#3d2c33',circle_pocket:'#0e2931',circle_border:'#5fb3ad',hbond:'#45c4b0',hydrophobic:'#d2a24c',ionic:'#e07a63',pi:'#93b8cc'}}};
+ calm:{bg:'light',col:{bg:'#fbfcfe',circle_hydrophobic:'#f0b84a',circle_polar:'#2db3a4',circle_positive:'#4a90d9',circle_negative:'#e85d4f',circle_pocket:'#aebfd2',circle_border:'#33507c',hbond:'#0e7c86',hydrophobic:'#b7791f',ionic:'#b3402e',pi:'#64748b'}},
+ navy_gold:{bg:'dark',col:{bg:'#0b1526',circle_hydrophobic:'#d99a2b',circle_polar:'#1f9e93',circle_positive:'#3d7fc4',circle_negative:'#d84f42',circle_pocket:'#33506e',circle_border:'#c9a45c',hbond:'#35b6ac',hydrophobic:'#d9a441',ionic:'#e0655a',pi:'#8fb3d9'}},
+ sage:{bg:'light',col:{bg:'#f7f8f2',circle_hydrophobic:'#d9a83f',circle_polar:'#3da58c',circle_positive:'#5b8fc4',circle_negative:'#d96a4f',circle_pocket:'#9fb4a4',circle_border:'#5c7161',hbond:'#3f7d6b',hydrophobic:'#a67c2e',ionic:'#b3543f',pi:'#718355'}},
+ slate_plum:{bg:'light',col:{bg:'#f8f7fa',circle_hydrophobic:'#e0aa4e',circle_polar:'#35a3a5',circle_positive:'#5b84c9',circle_negative:'#d95d6a',circle_pocket:'#a7b0c2',circle_border:'#4b5875',hbond:'#4f7fa8',hydrophobic:'#a97a3f',ionic:'#b04a5a',pi:'#7a6a9c'}},
+ publication:{bg:'light',col:{bg:'#ffffff',circle_hydrophobic:'#e69f00',circle_polar:'#009e8c',circle_positive:'#0072b2',circle_negative:'#d55e00',circle_pocket:'#b9c4cf',circle_border:'#334155',hbond:'#0072b2',hydrophobic:'#e69f00',ionic:'#d55e00',pi:'#666666'}},
+ midnight_teal:{bg:'dark',col:{bg:'#071a1f',circle_hydrophobic:'#d99a2b',circle_polar:'#1fae9d',circle_positive:'#3f8fd2',circle_negative:'#e05a4a',circle_pocket:'#2c5468',circle_border:'#5fb3ad',hbond:'#45c4b0',hydrophobic:'#d2a24c',ionic:'#e07a63',pi:'#93b8cc'}}};
 const D2DEF={preset:'calm',rescolor:'type',bg:'light',font:1,rest:'on',distlabels:'on',
   col:Object.assign({},D2PRESETS.calm.col)};
 let D2=JSON.parse(JSON.stringify(D2DEF));

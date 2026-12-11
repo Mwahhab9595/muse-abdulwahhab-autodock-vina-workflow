@@ -24,8 +24,8 @@ def test_diagram_is_valid_svg_with_circles_and_legend():
     assert inter, "expected interactions for the crystal pose"
     assert "Asp189:A" in svg and "Val213:A" in svg
     assert "Hydrogen bond" in svg and "Other pocket residue" in svg
-    assert 'r="48.0"' in svg  # big interacting-residue circles, not capsules
-    assert 'r="42.0"' in svg  # other pocket residues: slightly smaller dashed circles
+    assert 'r="40.0"' in svg  # interacting-residue circles, a little smaller
+    assert 'r="35.0"' in svg  # other pocket residues: slightly smaller dashed circles
     assert 'rx="18.5"' not in svg  # no residue capsules any more
     assert "2.9 A" in svg  # distance pills
 
@@ -46,7 +46,7 @@ def test_diagram_dark_background():
 def _centres(svg):
     import re
     return {m.group(1): (float(m.group(2)), float(m.group(3)), float(m.group(4)))
-            for m in re.finditer(r'data-residue="([^"]+)" data-layout="projected" cx="([0-9.]+)" cy="([0-9.]+)" r="([0-9.]+)"', svg)}
+            for m in re.finditer(r'data-residue="([^"]+)" data-layout="projected"[^>]*? cx="([0-9.]+)" cy="([0-9.]+)" r="([0-9.]+)"', svg)}
 
 
 def test_residues_follow_real_projected_pocket_not_a_ring():
@@ -72,7 +72,7 @@ def test_residues_follow_real_projected_pocket_not_a_ring():
 
 def test_colour_presets_and_custom_colours_reach_svg_export():
     svg, _ = _ben_diagram({"preset": "navy_gold"})
-    for colour in ("#0b1526", "#c9a45c", "#35b6ac", "#402d38"):
+    for colour in ("#0b1526", "#c9a45c", "#35b6ac", "#d84f42"):
         assert colour in svg.lower()
     svg, _ = _ben_diagram({"preset": "custom", "col_bg": "#123456",
                            "col_circle_polar": "#abcdef", "col_circle_border": "#fedcba",
@@ -101,3 +101,55 @@ def test_gui_offers_presets_and_circle_colour_pickers():
                   'data-d2c="circle_positive"', 'data-d2c="circle_negative"',
                   'data-d2c="circle_pocket"', 'data-d2c="circle_border"'):
         assert token in html
+
+
+def test_circle_colours_are_vivid_by_residue_type_with_legend():
+    svg, _ = _ben_diagram()
+    # vivid but harmonious calm palette, distinct per residue type
+    for colour in ("#f0b84a", "#2db3a4", "#4a90d9", "#e85d4f"):
+        assert colour in svg.lower()
+    assert "Circle = residue type:" in svg
+    assert 'data-colour-mode="residue-type"' in svg
+
+
+def test_circle_colours_by_interaction_type_with_legend():
+    svg, _ = _ben_diagram({"rescolor": "inter"})
+    ET.fromstring(svg)
+    assert "Circle = interaction:" in svg
+    assert 'data-colour-mode="interaction"' in svg
+    # Asp189 H-bonds benzamidine in the crystal pose: that interaction colours its circle
+    import re
+    m = re.search(r'data-residue="Asp189:A"[^>]*data-fill="([^"]+)"', svg)
+    assert m and m.group(1) == A.COLORS["hbond"]
+
+
+def test_uniform_ligand_scale_preserves_proportions_any_size():
+    # small molecule: standard median bond length, aspect ratio untouched
+    sc = A._uniform_ligand_scale(834, 413, 238.2)
+    assert abs(238.2 * sc - 54.0) < 0.01
+    assert abs((834 * sc) / (413 * sc) - 834 / 413) < 1e-9
+    # large molecule: shrunk proportionally to fit, never stretched
+    sc = A._uniform_ligand_scale(934, 671, 83.0)
+    assert 934 * sc <= 380.01 and 671 * sc <= 280.01
+    assert abs((934 * sc) / (671 * sc) - 934 / 671) < 1e-9
+    assert 83.0 * sc < 54.0  # bonds shorter only because the whole drawing shrank
+
+
+def test_diagram_small_and_large_ligands_use_one_uniform_scale():
+    import re
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    lines = open(os.path.join(here, "examples", "3PTB.pdb")).read().splitlines()
+    prot = [l for l in lines if l.startswith("ATOM")]
+    for smi in ("NC(=N)c1ccccc1",  # small: benzamidine
+                "CC1=C2C(C(=O)C3(C(CC4C(C3C(C(C2(C)C)(CC1OC(=O)C(C(C5=CC=CC=C5)"
+                "NC(=O)C6=CC=CC=C6)O)O)OC(=O)C7=CC=CC=C7)(CO4)OC(=O)C)O)C)OC(=O)C"):  # large
+        mol = Chem.AddHs(Chem.MolFromSmiles(smi))
+        AllChem.EmbedMolecule(mol, randomSeed=42)
+        mol = Chem.RemoveHs(mol)
+        svg, _ = A.diagram_svg(mol, prot, "size check")
+        ET.fromstring(svg)
+        m = re.search(r'transform="translate\([0-9.]+ [0-9.]+\) scale\(([0-9.]+)\)', svg)
+        assert m, "ligand must be placed with a single uniform scale factor"
+        assert "scale(" in svg and "," not in m.group(0).split("scale(")[1]
