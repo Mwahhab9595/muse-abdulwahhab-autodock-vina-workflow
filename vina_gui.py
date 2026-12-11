@@ -31,8 +31,15 @@ DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "labels": ("on", "off"), "distlabels": ("on", "off"),
                    "showprot": ("on", "off"), "showlig": ("on", "off"), "showinter": ("on", "off")}
 THEMES = ("dark", "light")
-DIAGRAM_DEFAULTS = {"rescolor": "type", "bg": "light", "font": 1.0, "rest": "on", "distlabels": "on",
-                    "col_hbond": "#0f8a46", "col_hydrophobic": "#c9720a", "col_ionic": "#cf2f2f", "col_pi": "#6d3fc9"}
+DIAGRAM_PRESETS = ("calm", "navy_gold", "sage", "slate_plum", "publication", "midnight_teal", "custom")
+DIAGRAM_COLOR_KEYS = ("col_bg", "col_circle_hydrophobic", "col_circle_polar", "col_circle_positive",
+                      "col_circle_negative", "col_circle_pocket", "col_circle_border",
+                      "col_hbond", "col_hydrophobic", "col_ionic", "col_pi")
+DIAGRAM_DEFAULTS = {"preset": "calm", "rescolor": "type", "bg": "light", "font": 1.0, "rest": "on", "distlabels": "on",
+                    "col_bg": "#fbfcfe", "col_circle_hydrophobic": "#e7efe1", "col_circle_polar": "#e9e7f0",
+                    "col_circle_positive": "#e1eaf6", "col_circle_negative": "#f6e4df",
+                    "col_circle_pocket": "#eef1f5", "col_circle_border": "#33507c",
+                    "col_hbond": "#0e7c86", "col_hydrophobic": "#b7791f", "col_ionic": "#b3402e", "col_pi": "#64748b"}
 DEFAULTS = {"exhaustiveness": 8, "num_poses": 10, "seed": 42, "cpu": 0, "scoring": "vina", "energy_range": 3.0,
             "min_rmsd": 1.0, "padding": 5.0, "min_box": 20.0, "max_box": 40.0, "rmsd_cutoff": 2.0, "ph": 7.4,
             "vina_path": "", "theme": "dark", "display": dict(DISPLAY_DEFAULTS), "diagram": dict(DIAGRAM_DEFAULTS)}
@@ -46,12 +53,13 @@ def clean_diagram(v):
     out = dict(DIAGRAM_DEFAULTS)
     for k, val in v.items():
         if k not in DIAGRAM_DEFAULTS: continue
-        if k in ("col_hbond", "col_hydrophobic", "col_ionic", "col_pi"):
-            s = str(val).strip()
-            if len(s) in (4, 7) and s.startswith("#"):
-                try: int(s[1:], 16); out[k] = s
-                except ValueError: pass
+        if k in DIAGRAM_COLOR_KEYS:
+            s = str(val).strip().lower()
+            if re.fullmatch(r"#[0-9a-f]{6}", s): out[k] = s
+            elif re.fullmatch(r"#[0-9a-f]{3}", s): out[k] = "#" + "".join(c * 2 for c in s[1:])
             continue
+        if k == "preset":
+            out[k] = str(val) if str(val) in DIAGRAM_PRESETS else "calm"; continue
         if k == "font":
             try: out[k] = max(0.7, min(1.6, float(val)))
             except (TypeError, ValueError): pass
@@ -119,9 +127,14 @@ def load_settings():
     if ver < 1.7:
         s["display"]["surfopacity"] = DISPLAY_DEFAULTS["surfopacity"]
         s["display"]["cutdepth"] = DISPLAY_DEFAULTS["cutdepth"]
-        for k in ("col_hbond", "col_hydrophobic", "col_ionic", "col_pi"):
-            s["diagram"][k] = DIAGRAM_DEFAULTS[k]      # the 1.7.0 palette
         s["settings_version"] = 1.7
+    if ver < 1.94:
+        # Replace only the old untouched garish interaction palette; a user's own colours stay.
+        old = {"col_hbond": "#0f8a46", "col_hydrophobic": "#c9720a",
+               "col_ionic": "#cf2f2f", "col_pi": "#6d3fc9"}
+        if all(str(s["diagram"].get(k, "")).lower() == v for k, v in old.items()):
+            for k in old: s["diagram"][k] = DIAGRAM_DEFAULTS[k]
+        s["settings_version"] = 1.94
     if s.get("theme") not in THEMES: s["theme"] = "dark"
     return s
 
@@ -588,7 +601,7 @@ def results(jid):
     return res
 
 _DIAG_CACHE = {}
-_GEOM_KEYS = ("bg", "font", "rest", "distlabels", "rescolor")
+_GEOM_KEYS = ("preset", "bg", "font", "rest", "distlabels", "rescolor") + DIAGRAM_COLOR_KEYS
 
 
 def diagram(jid, comp, pose, opts=None):

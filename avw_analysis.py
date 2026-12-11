@@ -199,35 +199,158 @@ def _draw_rot(A, B):
     return Vt.T @ U.T
 
 
-def _minsep(labels, radius, circle=0.0, pad=6.0, per_char=6.4):
-    """Smallest angle that stops two labels at this radius from touching: the drawn circle, or the
-    text when it is wider than the circle, plus a little air."""
-    if not labels: return 0.0
-    half = max(circle + 5.0, (max(len(l) for l in labels) * per_char) / 2.0 + pad)
-    if radius <= half: return 2 * math.pi / 6.0
-    return 2 * math.asin(min(1.0, half / radius))
 
+# ------------------------------------------------------------------ 2D diagram colours
+DIAGRAM_PRESETS = {
+    "calm": {"bg": "#fbfcfe", "circle_hydrophobic": "#e7efe1", "circle_polar": "#e9e7f0",
+             "circle_positive": "#e1eaf6", "circle_negative": "#f6e4df", "circle_pocket": "#eef1f5",
+             "circle_border": "#33507c", "hbond": "#0e7c86", "hydrophobic": "#b7791f",
+             "ionic": "#b3402e", "pi": "#64748b"},
+    "navy_gold": {"bg": "#0b1526", "circle_hydrophobic": "#17324a", "circle_polar": "#1d2c4a",
+                  "circle_positive": "#213a5c", "circle_negative": "#402d38", "circle_pocket": "#13233c",
+                  "circle_border": "#c9a45c", "hbond": "#35b6ac", "hydrophobic": "#d9a441",
+                  "ionic": "#e0655a", "pi": "#8fb3d9"},
+    "sage": {"bg": "#f7f8f2", "circle_hydrophobic": "#dfe9d5", "circle_polar": "#e8e4d8",
+             "circle_positive": "#dbe7e2", "circle_negative": "#f0ddd3", "circle_pocket": "#eef0e7",
+             "circle_border": "#5c7161", "hbond": "#3f7d6b", "hydrophobic": "#a67c2e",
+             "ionic": "#b3543f", "pi": "#718355"},
+    "slate_plum": {"bg": "#f8f7fa", "circle_hydrophobic": "#e3e8ef", "circle_polar": "#e9e2ee",
+                   "circle_positive": "#dde7f3", "circle_negative": "#f3e0e4", "circle_pocket": "#eef0f4",
+                   "circle_border": "#4b5875", "hbond": "#4f7fa8", "hydrophobic": "#a97a3f",
+                   "ionic": "#b04a5a", "pi": "#7a6a9c"},
+    "publication": {"bg": "#ffffff", "circle_hydrophobic": "#eef2e8", "circle_polar": "#eef0f3",
+                    "circle_positive": "#e4edf7", "circle_negative": "#f7e8e4", "circle_pocket": "#f2f3f5",
+                    "circle_border": "#334155", "hbond": "#0072b2", "hydrophobic": "#e69f00",
+                    "ionic": "#d55e00", "pi": "#666666"},
+    "midnight_teal": {"bg": "#071a1f", "circle_hydrophobic": "#12333a", "circle_polar": "#17303d",
+                      "circle_positive": "#18394d", "circle_negative": "#3d2c33", "circle_pocket": "#0e2931",
+                      "circle_border": "#5fb3ad", "hbond": "#45c4b0", "hydrophobic": "#d2a24c",
+                      "ionic": "#e07a63", "pi": "#93b8cc"},
+}
+DIAGRAM_COLOR_KEYS = ("bg", "circle_hydrophobic", "circle_polar", "circle_positive",
+                      "circle_negative", "circle_pocket", "circle_border",
+                      "hbond", "hydrophobic", "ionic", "pi")
 
-def _relax(angs, minsep):
-    """Keep every residue at its true projected angle and push apart only neighbours whose labels
-    would collide. Order is kept, so the layout stays irregular; even spacing is a last resort."""
-    n = len(angs)
-    if n <= 1: return [float(x) for x in angs]
-    if minsep <= 0 or n * minsep >= 2 * math.pi:
-        base = min(float(x) for x in angs); return [base + k * 2 * math.pi / n for k in range(n)]
-    a = sorted(float(x) % (2 * math.pi) for x in angs)
-    for _ in range(600):
-        moved = False
-        for i in range(n):
-            j = (i + 1) % n
-            gap = (a[j] - a[i]) % (2 * math.pi)
-            if gap < minsep - 1e-9:
-                push = (minsep - gap) / 2.0
-                a[i] = (a[i] - push) % (2 * math.pi)
-                a[j] = (a[j] + push) % (2 * math.pi)
-                a.sort(); moved = True
-        if not moved: break
-    return a
+def _hex_color(v, fallback):
+    if isinstance(v, str):
+        v = v.strip().lower()
+        if re.fullmatch(r"#[0-9a-f]{6}", v): return v
+        if re.fullmatch(r"#[0-9a-f]{3}", v): return "#" + "".join(c * 2 for c in v[1:])
+    return fallback
+
+def _luminance(hex_color):
+    h = _hex_color(hex_color, "#ffffff")[1:]
+    rgb = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    rgb = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+def _contrast_text(hex_color):
+    return "#f4f7fb" if _luminance(hex_color) < 0.32 else "#12233f"
+
+def diagram_palette(opts=None):
+    """Resolve a named preset plus any custom colour overrides into one palette."""
+    o = dict(opts or {})
+    preset = str(o.get("preset") or "calm")
+    pal = dict(DIAGRAM_PRESETS.get(preset, DIAGRAM_PRESETS["calm"]))
+    # Backwards compatibility: the old light/dark background switch still works when no
+    # custom background was chosen. Dark keeps the familiar deep-navy canvas.
+    if preset == "calm" and o.get("bg") == "dark" and not o.get("col_bg"):
+        pal["bg"] = "#0b1526"
+    for k in DIAGRAM_COLOR_KEYS:
+        pal[k] = _hex_color(o.get("col_" + k), pal[k])
+    return pal
+
+def _projected_layout(spots, atoms_px, bonds, bounds):
+    """Place residue circles where the residues really project around the ligand.
+
+    spots carry proj=(x, y) in Angstrom in the ligand plane. Their first position is that
+    projection, scaled once to fit the canvas (never remapped onto a ring). A short anchored
+    relaxation then removes circle/ligand overlaps with the smallest movement it can, so the
+    irregular pocket shape, directions and relative distances stay visible.
+    bounds is (left, top, right, bottom) for circle centres before radius is considered.
+    """
+    if not spots: return
+    atoms = np.asarray(atoms_px, float)
+    centre = atoms.mean(0)
+    proj = np.array([sp["proj"] for sp in spots], float)
+    rad = np.array([sp["lr"] for sp in spots], float)
+    left, top, right, bottom = bounds
+    # One honest scale for x and y. Cap it so a compact pocket is not blown up to the edges.
+    scale = 58.0
+    for vals, lo, hi, c in ((proj[:, 0], left, right, centre[0]), (proj[:, 1], top, bottom, centre[1])):
+        pos = vals[vals > 0.05]; neg = vals[vals < -0.05]
+        if len(pos): scale = min(scale, (hi - c) / float(pos.max()))
+        if len(neg): scale = min(scale, (c - lo) / float(-neg.min()))
+    scale = max(24.0, scale)
+    target = centre + proj * scale
+    # A residue projected inside the drawn ligand (common for a contact above/below a ring)
+    # is moved straight out along its own projected direction to just outside the ligand
+    # ellipse. Direction is preserved; only the impossible inside-the-drawing radius changes.
+    hx = float(np.max(np.abs(atoms[:, 0] - centre[0]))) + 38.0
+    hy = float(np.max(np.abs(atoms[:, 1] - centre[1]))) + 30.0
+    for i in range(len(target)):
+        v = target[i] - centre
+        q = math.hypot(v[0] / hx, v[1] / hy)
+        if q < 1.02:
+            if q < 1e-6:
+                v = np.array([hx, 0.0]); q = 1.0
+            target[i] = centre + v * (1.02 / q)
+    # Targets themselves respect the canvas; relaxation may move a little from there.
+    target[:, 0] = np.clip(target[:, 0], left + rad, right - rad)
+    target[:, 1] = np.clip(target[:, 1], top + rad, bottom - rad)
+    pos = target.copy()
+    weights = np.array([0.38 if sp["kind"] == "inter" else 0.62 for sp in spots])
+    segments = [(atoms[a], atoms[b]) for a, b in bonds] or [(atoms[i], atoms[i]) for i in range(len(atoms))]
+
+    def clamp():
+        pos[:, 0] = np.clip(pos[:, 0], left + rad, right - rad)
+        pos[:, 1] = np.clip(pos[:, 1], top + rad, bottom - rad)
+
+    for _ in range(1400):
+        pos += (target - pos) * 0.012          # anchor: stay near the true projected place
+        # Keep circles off the drawn ligand bonds/atoms, pushing mostly outward.
+        for i in range(len(pos)):
+            best = None
+            for a, b in segments:
+                ab = b - a; den = float(ab @ ab)
+                t = 0.0 if den <= 1e-9 else max(0.0, min(1.0, float((pos[i] - a) @ ab) / den))
+                q = a + ab * t; d = float(np.linalg.norm(pos[i] - q))
+                if best is None or d < best[0]: best = (d, q)
+            need = rad[i] + 10.0
+            if best and best[0] < need:
+                v = pos[i] - best[1]
+                if float(np.linalg.norm(v)) < 1e-6: v = pos[i] - centre
+                n = float(np.linalg.norm(v)) or 1.0
+                pos[i] += v / n * (need - best[0]) * 0.75
+        # Keep background circles off interaction leader lines where possible.
+        for i, sp in enumerate(spots):
+            if sp["kind"] != "rest": continue
+            for qi, q in enumerate(spots):
+                if q["kind"] != "inter": continue
+                a = np.array([q["ax"], q["ay"]], float); b = pos[qi]
+                ab = b - a; den = float(ab @ ab)
+                t = 0.0 if den <= 1e-9 else max(0.0, min(1.0, float((pos[i] - a) @ ab) / den))
+                if t <= 0.05 or t >= 0.95: continue
+                closest = a + ab * t; v = pos[i] - closest; d = float(np.linalg.norm(v))
+                need = rad[i] + 9.0
+                if d < need:
+                    if d < 1e-6: v = np.array([-ab[1], ab[0]], float); d = float(np.linalg.norm(v)) or 1.0
+                    pos[i] += v / d * (need - d) * 0.55
+        # Pairwise separation; interacting residues move less than background pocket residues.
+        for i in range(len(pos)):
+            for j in range(i + 1, len(pos)):
+                v = pos[j] - pos[i]; d = float(np.linalg.norm(v)) or 1e-6
+                need = rad[i] + rad[j] + 7.0
+                if d >= need: continue
+                u = v / d; push = need - d; tot = weights[i] + weights[j]
+                pos[i] -= u * push * weights[i] / tot
+                pos[j] += u * push * weights[j] / tot
+        clamp()
+    for sp, xy, txy in zip(spots, pos, target):
+        sp["x"], sp["y"] = float(xy[0]), float(xy[1])
+        sp["tx"], sp["ty"] = float(txy[0]), float(txy[1])
+        sp["a"] = math.atan2(sp["y"] - centre[1], sp["x"] - centre[0])
+        sp["r"] = float(math.hypot(sp["x"] - centre[0], sp["y"] - centre[1]))
 
 
 def _res_label(resname, resnum, chain):
@@ -236,20 +359,22 @@ def _res_label(resname, resnum, chain):
 
 
 def diagram_svg(mol, prot_lines, title="", opts=None):
-    """2D interaction diagram. opts (all optional, defaults keep the old look):
-    bg 'light'|'dark', rest 'on'|'off' (the grey pocket residues), distlabels 'on'|'off',
-    font scale, rescolor 'type'|'mono', and col_hbond / col_hydrophobic / col_ionic / col_pi."""
+    """2D interaction diagram.
+
+    Residues are placed by projecting their real pocket coordinates into the ligand plane.
+    opts: preset (see DIAGRAM_PRESETS) or custom col_bg / col_circle_* / col_circle_border /
+    col_hbond / col_hydrophobic / col_ionic / col_pi colours; bg light|dark for compatibility;
+    rest and distlabels on|off; font scale; rescolor type|inter|mono."""
     from rdkit import Chem
     from rdkit.Chem import AllChem
     from rdkit.Chem.Draw import rdMolDraw2D
     o = dict(opts or {})
-    COL = dict(COLORS)
-    for k in list(COLORS):
-        v = o.get("col_" + k)
-        if isinstance(v, str) and v.startswith("#") and len(v) in (4, 7): COL[k] = v
-    BG = "#0b1526" if o.get("bg") == "dark" else "#fbfcfe"
-    TX = "#eef3fa" if o.get("bg") == "dark" else "#12233f"
-    SUB = "#9fb0c9" if o.get("bg") == "dark" else "#5a6d85"
+    PAL = diagram_palette(o)
+    COL = {k: PAL[k] for k in COLORS}
+    BG = PAL["bg"]
+    DARK_BG = _luminance(BG) < 0.32
+    TX = _contrast_text(BG)
+    SUB = "#9fb0c9" if DARK_BG else "#5a6d85"
     try: FS = max(0.7, min(1.6, float(o.get("font") or 1.0)))
     except Exception: FS = 1.0
     SHOW_REST = o.get("rest", "on") != "off"
@@ -258,7 +383,12 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     INTERCOL = o.get("rescolor") == "inter"      # colour the circles by interaction type
     RAD = 48.0 * FS                              # interacting-residue circle radius (grows with font)
     RAD_REST = 42.0 * FS                         # other pocket residues: slightly smaller circles
-    def rescol(rn): return "#cfd8ea" if MONO else _rescolor(rn)
+    def rescol(rn):
+        if MONO: return PAL["circle_pocket"]
+        if rn in HYDROPHOBIC: return PAL["circle_hydrophobic"]
+        if rn in POS: return PAL["circle_positive"]
+        if rn in NEG: return PAL["circle_negative"]
+        return PAL["circle_polar"]
     inter = detect_interactions(mol, prot_lines)
     pocket = pocket_residues(mol, prot_lines, 5.5)
     m2 = Chem.Mol(mol); m2.RemoveAllConformers(); AllChem.Compute2DCoords(m2)
@@ -270,8 +400,6 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     TOP = 66.0
     LEGH = 76.0 if _rows else 24.0
     HUSE = H - LEGH
-    R2 = (W / 2 - 30, (TOP + HUSE) / 2 - 20)          # outer ring: the rest of the pocket
-    R1 = (R2[0] - 108, R2[1] - 100)        # inner ring: residues that interact
     def draw(pad):
         dr = rdMolDraw2D.MolDraw2DSVG(W, H)
         opts_ = dr.drawOptions()
@@ -280,8 +408,8 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         try: opts_.fixedFontSize = 36   # heteroatom labels stay readable at the smaller scale
         except Exception: pass
         try:  # muted, print-friendly heteroatom colours
-            _carbon = (0.88, 0.92, 0.97) if o.get("bg") == "dark" else (0.10, 0.14, 0.24)
-            opts_.updateAtomPalette({6: _carbon, 7: (0.14, 0.34, 0.65),
+            _carbon = (0.88, 0.92, 0.97) if DARK_BG else (0.10, 0.14, 0.24)
+            opts_.updateAtomPalette({6: _carbon, 7: (0.45, 0.68, 1.0) if DARK_BG else (0.14, 0.34, 0.65),
                                      8: (0.75, 0.22, 0.18), 16: (0.72, 0.55, 0.10),
                                      15: (0.85, 0.45, 0.12), 9: (0.15, 0.55, 0.45),
                                      17: (0.15, 0.55, 0.35), 35: (0.55, 0.20, 0.16)})
@@ -311,261 +439,51 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         byres.setdefault((it["chain"], it["res"]), []).append(it)
     have = set(byres)
     rest = [r for r in pocket if (r["chain"], r["resname"] + r["res"]) not in have]
-    # ---- where each residue really sits around the ligand: project its contact atom into the plane
-    #      we look through, centred on the ligand centroid, then line that plane up with the ligand as
-    #      it is drawn. Angle AND distance both come from the 3D pose, so the layout is as irregular as
-    #      the pocket really is: a residue 4 A away sits close in, one 9 A away sits further out. The
-    #      old fixed ring radius made every residue land on a circle.
+    # ---- where each residue really sits around the ligand. Project the residue contact atom
+    #      into the ligand plane (the plane whose projection best matches the drawn ligand),
+    #      rotate that projection into drawing coordinates, and place the circle at those
+    #      projected x/y coordinates with one common scale. This is deliberately NOT a ring:
+    #      clustered residues stay clustered and empty sides of the pocket stay empty.
     pos3 = mol.GetConformer().GetPositions()
     gc, ge1, ge2 = _lig_frame(pos3, [[px[i].x, px[i].y] for i in range(len(pos3))])
     Rdraw = _draw_rot([_proj_xy(pos3[i], gc, ge1, ge2) for i in range(len(pos3))],
                       [[px[i].x, px[i].y] for i in range(len(pos3))])
-    def ring_angle_dist(p3):
+    def projected(p3):
         xy = Rdraw @ _proj_xy(p3, gc, ge1, ge2)
-        return math.atan2(float(xy[1]), float(xy[0])), float(math.hypot(float(xy[0]), float(xy[1])))
-    # one layout for every label: interacting residues big and solid, the rest small and dashed
+        return (float(xy[0]), float(xy[1]))
     spots = []
     for (ch, rs), its in byres.items():
         best = min(its, key=lambda i: i["dist"])
-        # The label is placed in the direction of the LIGAND atoms this residue really touches, not in the
-        # direction of the residue itself. A residue whose contact atom is on the right of the drawing then
-        # gets its label on the right too, so the line runs straight out of the molecule instead of crossing
-        # over it. The radius still comes from the residue's own projected distance.
         pts = np.array([i["ppos"] for i in its], float)
-        lps = np.array([i["lpos"] for i in its], float)
-        # direction: from the middle of the drawing out through the atoms this residue really touches,
-        # measured on the 2D depiction (a 2D layout is a different conformer, so the 3D projection can
-        # put an atom on the other side of the picture - the drawn position cannot)
-        dv = np.array([[float(px[i["lig_atom"]].x) - W / 2, float(px[i["lig_atom"]].y) - (TOP + HUSE) / 2]
-                       for i in its], float)
-        nv = np.linalg.norm(dv, axis=1); nv[nv == 0] = 1.0
-        uv = (dv / nv[:, None]).sum(0)
-        if float(np.linalg.norm(uv)) < 0.25:          # contacts all round the atom: fall back to the projection
-            a, _ = ring_angle_dist(lps.mean(0))
-        else:
-            a = math.atan2(float(uv[1]), float(uv[0]))
-        _, d = ring_angle_dist(pts.mean(0))
-        spots.append({"kind": "inter", "a": a, "d": d, "ch": ch, "rs": rs, "its": its, "best": best,
-                      "rn": best["resname"], "num": rs[len(best["resname"]):], "lr": RAD,
+        spots.append({"kind": "inter", "proj": projected(pts.mean(0)), "ch": ch, "rs": rs,
+                      "its": its, "best": best, "rn": best["resname"],
+                      "num": rs[len(best["resname"]):], "lr": RAD,
                       "ax": float(px[best["lig_atom"]].x), "ay": float(px[best["lig_atom"]].y)})
-    for r in rest:
-        a, d = ring_angle_dist(r["pos"])
-        spots.append({"kind": "rest", "a": a, "d": d, "ch": r["chain"], "rs": r["res"],
-                      "rn": r["resname"], "num": r["res"], "lr": RAD_REST})
-    spots.sort(key=lambda s: s["a"])
-    # far end of the scale: cut at the 92nd percentile so one far-away residue cannot squash the rest
-    ds = [s["d"] for s in spots] or [0.0]
-    dmax = float(np.percentile(ds, 92)) if len(ds) > 3 else max(ds)
-    dmax = max(dmax, 1e-6)
-    # ---- label layout: every label sits on the ray from the middle of the drawn ligand through the
-    #      atoms its residue really touches, at a radius taken from the residue's own projected
-    #      distance. So a leader line leaves the molecule instead of running back over it, and the
-    #      spacing still follows the real pocket instead of a fixed ring.
+    if SHOW_REST:
+        for r in rest:
+            spots.append({"kind": "rest", "proj": projected(r["pos"]), "ch": r["chain"], "rs": r["res"],
+                          "rn": r["resname"], "num": r["res"], "lr": RAD_REST})
     atoms_px = np.array([[px[i].x, px[i].y] for i in range(len(px))], float)
-    LC = atoms_px.mean(0)
-    hx2 = float(np.max(np.abs(atoms_px[:, 0] - LC[0])))
-    hy2 = float(np.max(np.abs(atoms_px[:, 1] - LC[1])))
-    for sp in spots:
-        sp["a0"] = sp["a"]
-    def _rlimits(a, lr):
-        c, sn = math.cos(a), math.sin(a)
-        off = (LC[0] - W / 2) * c + (LC[1] - H / 2) * sn           # the ligand is not centred on the canvas
-        rmax = 1.0 / (math.hypot(c / R2[0], sn / R2[1]) or 1.0) - lr - 6 - off
-        rmin = math.hypot(hx2 * c, hy2 * sn) + lr + 9             # keep the label off the drawing
-        return max(rmin, 26.0), max(rmax, rmin + 1.0)
-    def place(sp, rad, ang):
-        sp["r"] = min(max(rad, sp["lo"]), sp["hi"]); sp["a"] = ang
-        sp["x"] = LC[0] + sp["r"] * math.cos(ang); sp["y"] = LC[1] + sp["r"] * math.sin(ang)
-    for sp in spots:
-        lo, hi = _rlimits(sp["a"], sp["lr"]); sp["lo"], sp["hi"] = lo, hi
-        place(sp, lo + (min(sp["d"], dmax) / dmax) * (hi - lo), sp["a"])   # true distance, scaled to fit
-    minsep = _minsep([_res_label(sp["rn"], sp["num"], sp["ch"]) for sp in spots],
-                     float(np.mean([sp["r"] for sp in spots])), circle=RAD)
-    for sp, a in zip(spots, _relax([sp["a"] for sp in spots], minsep)):
-        d0 = ((a - sp["a0"] + math.pi) % (2 * math.pi)) - math.pi
-        place(sp, sp["r"], sp["a0"] + max(-1.0, min(1.0, d0)))     # never far off its own ray
-    def clear_ligand(sp):
-        for _ in range(80):
-            gap = float(np.min(np.hypot(atoms_px[:, 0] - sp["x"], atoms_px[:, 1] - sp["y"])))
-            if gap >= sp["lr"] + 16: return
-            if sp["r"] >= sp["hi"] - 0.5: return
-            place(sp, sp["r"] + max(3.0, sp["lr"] + 16 - gap), sp["a"])
-    for _ in range(300):
-        moved = False
-        for sp in spots:                                          # nothing on top of the molecule
-            before = (sp["x"], sp["y"]); clear_ligand(sp)
-            if (sp["x"], sp["y"]) != before: moved = True
-        for i in range(len(spots)):                               # nothing on top of another label
-            for j in range(i + 1, len(spots)):
-                p, q = spots[i], spots[j]
-                need = (p["lr"] + q["lr"]) + 6.0
-                dist = math.hypot(q["x"] - p["x"], q["y"] - p["y"]) or 1e-6
-                if dist >= need: continue
-                push = (need - dist) / 2.0 + 0.5
-                for t, sgn in ((p, -1.0), (q, 1.0)):
-                    if t["r"] < t["hi"] - 0.5:                    # push out along its own ray first
-                        place(t, t["r"] + push, t["a"])
-                    else:                                         # out of room: turn a little, still on its side
-                        d0 = ((t["a"] - t["a0"] + math.pi) % (2 * math.pi)) - math.pi
-                        place(t, t["r"], t["a0"] + max(-1.0, min(1.0, d0 + sgn * 0.07)))
-                moved = True
-        if not moved: break
-    # ---- two leader lines that cross each other: swap the two labels when both stay on their own
-    #      side and the picture ends up with fewer crossings
-    def _cross(p, q):
-        def orient(ax, ay, bx, by, cx, cy):
-            v = float((bx - ax) * (cy - ay) - (by - ay) * (cx - ax))
-            return 1 if v > 0 else (-1 if v < 0 else 0)
-        a1 = (p["x"], p["y"]); a2 = (p["ax"], p["ay"]); b1 = (q["x"], q["y"]); b2 = (q["ax"], q["ay"])
-        return (orient(*a1, *b1, *b2) * orient(*a2, *b1, *b2) < 0 and
-                orient(*b1, *a1, *a2) * orient(*b2, *a1, *a2) < 0)
-    def _ncross():
-        n = 0
-        for i in range(len(spots)):
-            for j in range(i + 1, len(spots)):
-                if spots[i]["kind"] != "inter" or spots[j]["kind"] != "inter": continue
-                if _cross(spots[i], spots[j]): n += 1
-        return n
-    for _ in range(40):
-        base = _ncross()
-        if not base: break
-        done = False
-        for i in range(len(spots)):
-            for j in range(i + 1, len(spots)):
-                p, q = spots[i], spots[j]
-                if p["kind"] != "inter" or q["kind"] != "inter" or not _cross(p, q): continue
-                ap, aq = p["a"], q["a"]
-                ok = True
-                for t, a in ((p, aq), (q, ap)):
-                    d0 = ((a - t["a0"] + math.pi) % (2 * math.pi)) - math.pi
-                    if abs(d0) > 1.2: ok = False
-                if not ok: continue
-                place(p, p["r"], aq); place(q, q["r"], ap)
-                if _ncross() < base:
-                    done = True; break
-                place(p, p["r"], ap); place(q, q["r"], aq)
-            if done: break
-        if not done: break
+    bonds = [(b.GetBeginAtomIdx(), b.GetEndAtomIdx()) for b in mol.GetBonds()]
+    _projected_layout(spots, atoms_px, bonds, (18.0, TOP, W - 18.0, HUSE))
     def label_fs(text, base, rad):
         """Shrink a label until it fits inside its circle."""
         w = 0.58 * base * max(1, len(text))
         lim = 2 * rad * 0.88
         return base if w <= lim else max(6.0, base * lim / w)
 
-    # ---- real collision avoidance. Each label is a circle with a text box inside it, so the space a
-    #      label really needs is the box, not the circle: measure the text, then keep every circle from
-    #      touching any other circle OR any other label's text, push labels out along their own ray, and
-    #      only as a last resort turn them a little. Nothing is clamped onto a neighbour any more.
-    def _label_of(sp):
-        return _res_label(sp["rn"], sp["num"], sp["ch"])
-
-    def _box_of(sp):
-        w = 0.62 * sp["tfs"] * max(1, len(sp["label"])); h = 1.15 * sp["tfs"]
-        return (sp["x"] - w / 2.0, sp["y"] - h / 2.0, sp["x"] + w / 2.0, sp["y"] + h / 2.0)
+    for sp in spots:
+        sp["label"] = _res_label(sp["rn"], sp["num"], sp["ch"])
+        sp["tfs"] = label_fs(sp["label"], 17.0 * FS if sp["kind"] == "inter" else 15.0 * FS, sp["lr"])
+        _w = 0.62 * sp["tfs"] * max(1, len(sp["label"])); _h = 1.15 * sp["tfs"]
+        sp["rl"] = max(sp["lr"], math.hypot(_w / 2.0, _h / 2.0))
 
     def _circle_box_gap(cx, cy, r, b):
         dx = max(b[0] - cx, 0.0, cx - b[2]); dy = max(b[1] - cy, 0.0, cy - b[3])
         return math.hypot(dx, dy) - r
 
-    def _worst(spots, boxes_extra=()):
-        """0.0 means nothing overlaps and nothing is off the usable part of the picture."""
-        bad = 0.0
-        for p_ in spots:
-            over = max(p_["lr"] + 4.0 - p_["x"], p_["x"] - (W - p_["lr"] - 4.0),
-                       TOP + p_["lr"] + 4.0 - p_["y"], p_["y"] - (HUSE - p_["lr"] - 4.0), 0.0)
-            if over > 0.0: bad = max(bad, over)
-        for i, p in enumerate(spots):
-            for j, q in enumerate(spots):
-                if i == j: continue
-                g = _circle_box_gap(p["x"], p["y"], p["lr"], _box_of(q))
-                if g < 4.0: bad = max(bad, 4.0 - g)
-            for b in boxes_extra:
-                g = _circle_box_gap(p["x"], p["y"], p["lr"], b)
-                if g < 4.0: bad = max(bad, 4.0 - g)
-        for i in range(len(spots)):
-            for j in range(i + 1, len(spots)):
-                d = math.hypot(spots[j]["x"] - spots[i]["x"], spots[j]["y"] - spots[i]["y"])
-                need = spots[i]["rl"] + spots[j]["rl"] + 6.0
-                if d < need: bad = max(bad, need - d)
-        return bad
-
-    for sp in spots:
-        sp["label"] = _label_of(sp)
-        sp["tfs"] = label_fs(sp["label"], 17.0 * FS if sp["kind"] == "inter" else 15.0 * FS, sp["lr"])
-        _w = 0.62 * sp["tfs"] * max(1, len(sp["label"])); _h = 1.15 * sp["tfs"]
-        sp["rl"] = max(sp["lr"], math.hypot(_w / 2.0, _h / 2.0))
-
-    def _shove(sp, ux, uy, push):
-        """Move one label away, outward along its own ray when that is the way it is being pushed."""
-        before = (sp["x"], sp["y"])
-        rx, ry = math.cos(sp["a"]), math.sin(sp["a"])
-        if (ux * rx + uy * ry) > 0.15:
-            place(sp, sp["r"] + push, sp["a"])
-        else:
-            sp["x"] += ux * push; sp["y"] += uy * push
-            sp["r"] = math.hypot(sp["x"] - LC[0], sp["y"] - LC[1])
-            sp["a"] = math.atan2(sp["y"] - LC[1], sp["x"] - LC[0])
-        return (sp["x"], sp["y"]) != before
-
-    def _inside(sp):
-        return ((sp["lr"] + 4.0 <= sp["x"] <= W - sp["lr"] - 4.0)
-                and (TOP + sp["lr"] + 4.0 <= sp["y"] <= HUSE - sp["lr"] - 4.0))
-
-    def _fit(spots, grow=1.0):
-        for _round in range(7):
-            for _ in range(500):
-                moved = False
-                for i in range(len(spots)):
-                    for j in range(i + 1, len(spots)):
-                        p, q = spots[i], spots[j]
-                        need = p["rl"] + q["rl"] + 6.0
-                        dx, dy = q["x"] - p["x"], q["y"] - p["y"]
-                        d = math.hypot(dx, dy) or 1e-6
-                        if d >= need: continue
-                        ux, uy = dx / d, dy / d
-                        push = (need - d) / 2.0 + 0.5
-                        if _shove(p, -ux, -uy, push): moved = True
-                        if _shove(q, ux, uy, push): moved = True
-                if not moved: break
-            # keep every label inside the picture by sliding it back along its own ray, never by
-            # clamping x and y onto a neighbour
-            for sp in spots:
-                for _ in range(80):
-                    if _inside(sp): break
-                    if sp["r"] <= 6.0: break
-                    place(sp, sp["r"] - 5.0, sp["a"])
-            if _worst(spots) <= 0.0: return True
-            # still tight: give the whole layout more room and try again
-            for sp in spots:
-                place(sp, sp["r"] * (1.0 + 0.05 * grow), sp["a"])
-        return _worst(spots) <= 0.0
-
-    def _even_ring(spots):
-        """Guaranteed fallback: equal angles at a radius large enough that no two labels can touch.
-        The pocket layout is kept whenever it can be made clean; this is only the last resort."""
-        n = len(spots)
-        if n < 2: return
-        maxrl = max(sp["rl"] for sp in spots)
-        r_need = maxrl / max(1e-6, math.sin(math.pi / max(n, 3))) + 10.0
-        base = min(sp["a"] for sp in spots)
-        for i, sp in enumerate(spots):
-            r = max(r_need, sp["r"])
-            r = min(r, max(sp["hi"], r_need))
-            place(sp, r, base + i * 2.0 * math.pi / n)
-            for _ in range(120):                      # slide in along the ray if it left the picture
-                if _inside(sp): break
-                place(sp, sp["r"] - 5.0, sp["a"])
-
-    if not _fit(spots):
-        _even_ring(spots)
-        _fit(spots)
-    for sp in spots:                                  # last word: nothing may hang off the picture
-        for _ in range(200):
-            if _inside(sp): break
-            if sp["r"] <= 4.0: break
-            place(sp, sp["r"] - 4.0, sp["a"])
-    _fit(spots)
     body = []
+    placed_pills = []
     def clip_start(cx, cy, ax, ay):
         """The leader line starts on the ligand atom itself. Only a stretch that would run over the
         drawn ligand body (another atom's blob) is skipped, so the line touches its atom and still
@@ -601,34 +519,40 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                 dtxt = f'{best["dist"]:.1f} A'; dfs = 13 * FS
                 dw = 0.62 * dfs * len(dtxt); dh = 1.15 * dfs
                 pos = None
-                for off_ in (20.0, 30.0, 42.0, 56.0, 70.0):      # slide it out until it is clear
-                    mx, my = cx - ux * (s["lr"] + off_) + ox, cy - uy * (s["lr"] + off_) + oy
-                    b = (mx - dw / 2.0, my - 3 - dh / 2.0, mx + dw / 2.0, my - 3 + dh / 2.0)
-                    if b[0] < 2 or b[1] < 2 or b[2] > W - 2 or b[3] > H - 2: continue
-                    if any(_circle_box_gap(p["x"], p["y"], p["lr"], b) < 3.0 for p in spots): continue
-                    if any((abs(p["x"] - (b[0] + b[2]) / 2.0) < (b[2] - b[0]) / 2.0 + 0.62 * p["tfs"] * len(p["label"]) / 2.0
-                            and abs(p["y"] - (b[1] + b[3]) / 2.0) < (b[3] - b[1]) / 2.0 + 1.15 * p["tfs"] / 2.0) for p in spots
-                           if p is not s): continue
-                    pos = (mx, my); break
+                # Search along the leader line and to either side of it. A pill must clear
+                # every residue circle, the ligand atoms and pills already placed.
+                for tt in (0.68, 0.56, 0.80, 0.44, 0.32, 0.90, 0.22, 0.12):
+                    for side in (0.0, 20.0, -20.0, 38.0, -38.0, 56.0, -56.0, 76.0, -76.0):
+                        mx = sx + (ex - sx) * tt - uy * side + ox
+                        my = sy + (ey - sy) * tt + ux * side + oy
+                        b = (mx - dw / 2.0 - 7.0, my - 3 - dh / 2.0 - 4.0,
+                             mx + dw / 2.0 + 7.0, my - 3 + dh / 2.0 + 4.0)
+                        if b[0] < 2 or b[1] < TOP or b[2] > W - 2 or b[3] > HUSE: continue
+                        if any(_circle_box_gap(q["x"], q["y"], q["lr"], b) < 3.0 for q in spots): continue
+                        if float(np.min(np.hypot(atoms_px[:, 0] - mx, atoms_px[:, 1] - my))) < 26.0: continue
+                        if any(not (b[2] < q[0] or b[0] > q[2] or b[3] < q[1] or b[1] > q[3])
+                               for q in placed_pills): continue
+                        pos = (mx, my); placed_pills.append(b); break
+                    if pos: break
                 if pos:
                     mx, my = pos
                     _pw = dw + 14.0; _ph = dh + 7.0
                     body.append(f'<rect x="{mx-_pw/2:.1f}" y="{my-3-_ph/2:.1f}" width="{_pw:.1f}" height="{_ph:.1f}" rx="{_ph/2:.1f}" fill="{BG}" stroke="{COL[kind]}" stroke-width="1.1" opacity="0.96"/>')
                     body.append(f'<text x="{mx:.1f}" y="{my-3+0.36*dfs:.1f}" font-size="{dfs:.1f}" font-weight="600" fill="{COL[kind]}" text-anchor="middle" font-family="Arial">{dtxt}</text>')
         fill = COL[kinds[0]] if INTERCOL else rescol(rn)   # by interaction type, or by residue type
-        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{fill}" stroke="#33507c" stroke-width="1.6"/>')
+        body.append(f'<circle data-residue="{label}" data-layout="projected" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{fill}" stroke="{PAL["circle_border"]}" stroke-width="1.6"/>')
         body.append(f'<circle cx="{cx:.1f}" cy="{cy-s["lr"]+14:.1f}" r="6" fill="{COL[kinds[0]]}"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+9+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="700" text-anchor="middle" fill="#12233f" font-family="Arial">{label}</text>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+9+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="700" text-anchor="middle" fill="{_contrast_text(fill)}" font-family="Arial">{label}</text>')
     # ---- the rest of the pocket: same geometry-driven placement, drawn smaller and dashed
     for s in spots:
         if s["kind"] != "rest" or not SHOW_REST: continue
         cx, cy = s["x"], s["y"]
         rl = s["label"]; rfs = s["tfs"]
-        body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.55" stroke="#8fa3ba" stroke-width="1.2" stroke-dasharray="5,4"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="#46586e" font-family="Arial" font-weight="600">{rl}</text>')
+        body.append(f'<circle data-residue="{rl}" data-layout="projected" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.62" stroke="{PAL["circle_border"]}" stroke-opacity="0.62" stroke-width="1.2" stroke-dasharray="5,4"/>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{_contrast_text(rescol(s["rn"]))}" font-family="Arial" font-weight="600">{rl}</text>')
     # ---- title and legend panel
-    _panel = "#101f38" if o.get("bg") == "dark" else "#eef3f7"
-    _pline = "#22365a" if o.get("bg") == "dark" else "#d3dee9"
+    _panel = "#101f38" if DARK_BG else "#eef3f7"
+    _pline = PAL["circle_border"]
     leg = [f'<text x="28" y="38" font-size="{19*FS:.1f}" font-weight="700" font-family="Arial" fill="{TX}">{title}</text>',
            f'<line x1="28" y1="50" x2="118" y2="50" stroke="#c9a45c" stroke-width="3" stroke-linecap="round"/>']
     present = [k for k in COLORS if any(i["type"] == k for i in inter)]
@@ -645,7 +569,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                 _dash = ' stroke-dasharray="7,5"' if k in ("hbond", "pi") else ' stroke-dasharray="2,4"' if k == "hydrophobic" else ""
                 leg.append(f'<line x1="{_lx:.1f}" y1="{_ly-4:.1f}" x2="{_lx+34:.1f}" y2="{_ly-4:.1f}" stroke="{COL[k]}" stroke-width="2.6" stroke-linecap="round"{_dash}/>')
             else:
-                leg.append(f'<circle cx="{_lx+17:.1f}" cy="{_ly-4:.1f}" r="11" fill="#e9e7f0" fill-opacity="0.7" stroke="#8fa3ba" stroke-dasharray="4,3"/>')
+                leg.append(f'<circle cx="{_lx+17:.1f}" cy="{_ly-4:.1f}" r="11" fill="{PAL["circle_pocket"]}" fill-opacity="0.8" stroke="{PAL["circle_border"]}" stroke-dasharray="4,3"/>')
             leg.append(f'<text x="{_lx+44:.1f}" y="{_ly:.1f}" font-size="{13*FS:.1f}" font-family="Arial" fill="{TX}">{_txt}</text>')
             _lx += _iw
     # Assemble: clean background with a faint dot grid, the centred/scaled RDKit ligand drawing
@@ -654,7 +578,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     _inner = svg[_i:].replace("</svg>", "")
     _inner = re.sub(r"<rect[^>]*width='1000\.0'[^>]*/>|<rect[^>]*width=\"1000\.0\"[^>]*/>", "", _inner, count=1)
     _inner = re.sub(r"<rect[^>]*>\s*</rect>", "", _inner, count=1)
-    _dots = "#22365a" if o.get("bg") == "dark" else "#dbe5ef"
+    _dots = "#22365a" if DARK_BG else "#dbe5ef"
     svg = (svg[:_i]
            + f'<defs><pattern id="avwdots" width="34" height="34" patternUnits="userSpaceOnUse">'
              f'<circle cx="2" cy="2" r="1.6" fill="{_dots}"/></pattern></defs>'

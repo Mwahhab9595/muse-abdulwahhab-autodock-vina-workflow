@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.4 (Muse edition)
+- 2D interaction diagram residues are now placed by projecting their real pocket
+  coordinates into the ligand plane, preserving direction and relative distance.
+  They are no longer arranged on a regular ring; only small anchored shifts are used
+  to stop the large residue circles overlapping each other or the ligand.
+- 2D colours are fully customisable and saved with settings: elegant presets
+  (Calm, Navy & gold, Sage, Slate & plum, Publication, Midnight teal), background,
+  hydrophobic/polar/positive/negative/pocket circle colours, circle border and
+  interaction-line colours. The chosen colours are used in SVG and PNG export.
+
 ## 1.9.3 (Muse edition)
 - 2D interaction diagram sizes balanced: the ligand is drawn smaller and centred, and the
   amino-acid residues are now large circles (dashed for other pocket residues) with clearly

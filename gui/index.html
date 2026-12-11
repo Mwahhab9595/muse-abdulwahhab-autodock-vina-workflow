@@ -439,6 +439,7 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
    <div id="d2panel" class="compact">
     <div class="note" style="margin:0 0 6px">Diagram look (saved with your settings, same as the Display panel)</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+     <div><label>Colour preset</label><select id="d2preset"><option value="calm">Calm navy &amp; teal</option><option value="navy_gold">Navy &amp; gold</option><option value="sage">Sage garden</option><option value="slate_plum">Slate &amp; plum</option><option value="publication">Publication</option><option value="midnight_teal">Midnight teal</option><option value="custom">Custom</option></select></div>
      <div><label>Residue colours</label><select data-d2="rescolor"><option value="type">By residue type</option><option value="inter">By interaction type</option><option value="mono">One colour</option></select></div>
      <div><label>Background</label><select data-d2="bg"><option value="light">White</option><option value="dark">Dark</option></select></div>
      <div style="min-width:150px"><label>Font size <span id="d2fv">100%</span></label><input type="range" min="0.8" max="1.4" step="0.05" data-d2="font" value="1"></div>
@@ -447,11 +448,22 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
      <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-d2="rest" style="width:auto" checked>other pocket residues</label>
      <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-d2="distlabels" style="width:auto" checked>distance labels</label>
     </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
-     <div><label>Hydrogen bond</label><input type="color" data-d2c="hbond" value="#2e9d4f"></div>
-     <div><label>Hydrophobic</label><input type="color" data-d2c="hydrophobic" value="#e38b1d"></div>
-     <div><label>Ionic</label><input type="color" data-d2c="ionic" value="#d8453d"></div>
-     <div><label>Pi stacking</label><input type="color" data-d2c="pi" value="#8a4fd6"></div>
+    <div class="note" style="margin:8px 0 2px">Circles &amp; background</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+     <div><label>Background</label><input type="color" data-d2c="bg" value="#fbfcfe"></div>
+     <div><label>Hydrophobic circles</label><input type="color" data-d2c="circle_hydrophobic" value="#e7efe1"></div>
+     <div><label>Polar circles</label><input type="color" data-d2c="circle_polar" value="#e9e7f0"></div>
+     <div><label>Positive circles</label><input type="color" data-d2c="circle_positive" value="#e1eaf6"></div>
+     <div><label>Negative circles</label><input type="color" data-d2c="circle_negative" value="#f6e4df"></div>
+     <div><label>Pocket / mono circles</label><input type="color" data-d2c="circle_pocket" value="#eef1f5"></div>
+     <div><label>Circle border</label><input type="color" data-d2c="circle_border" value="#33507c"></div>
+    </div>
+    <div class="note" style="margin:8px 0 2px">Interaction lines</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+     <div><label>Hydrogen bond</label><input type="color" data-d2c="hbond" value="#0e7c86"></div>
+     <div><label>Hydrophobic</label><input type="color" data-d2c="hydrophobic" value="#b7791f"></div>
+     <div><label>Ionic</label><input type="color" data-d2c="ionic" value="#b3402e"></div>
+     <div><label>Pi stacking</label><input type="color" data-d2c="pi" value="#64748b"></div>
     </div>
     <button class="btn ghost" id="d2reset" type="button" style="margin-top:8px">Reset diagram look</button>
    </div>
@@ -528,12 +540,19 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const CSRF=document.querySelector('meta[name=csrf-token]').content;
 const J=async(u,b)=>{const r=await fetch(u,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':CSRF},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}return {ok:r.ok,j}};
-const D2DEF={rescolor:'type',bg:'light',font:1,rest:'on',distlabels:'on',
-  col:{hbond:'#2e9d4f',hydrophobic:'#e38b1d',ionic:'#d8453d',pi:'#8a4fd6'}};
+const D2PRESETS={
+ calm:{bg:'light',col:{bg:'#fbfcfe',circle_hydrophobic:'#e7efe1',circle_polar:'#e9e7f0',circle_positive:'#e1eaf6',circle_negative:'#f6e4df',circle_pocket:'#eef1f5',circle_border:'#33507c',hbond:'#0e7c86',hydrophobic:'#b7791f',ionic:'#b3402e',pi:'#64748b'}},
+ navy_gold:{bg:'dark',col:{bg:'#0b1526',circle_hydrophobic:'#17324a',circle_polar:'#1d2c4a',circle_positive:'#213a5c',circle_negative:'#402d38',circle_pocket:'#13233c',circle_border:'#c9a45c',hbond:'#35b6ac',hydrophobic:'#d9a441',ionic:'#e0655a',pi:'#8fb3d9'}},
+ sage:{bg:'light',col:{bg:'#f7f8f2',circle_hydrophobic:'#dfe9d5',circle_polar:'#e8e4d8',circle_positive:'#dbe7e2',circle_negative:'#f0ddd3',circle_pocket:'#eef0e7',circle_border:'#5c7161',hbond:'#3f7d6b',hydrophobic:'#a67c2e',ionic:'#b3543f',pi:'#718355'}},
+ slate_plum:{bg:'light',col:{bg:'#f8f7fa',circle_hydrophobic:'#e3e8ef',circle_polar:'#e9e2ee',circle_positive:'#dde7f3',circle_negative:'#f3e0e4',circle_pocket:'#eef0f4',circle_border:'#4b5875',hbond:'#4f7fa8',hydrophobic:'#a97a3f',ionic:'#b04a5a',pi:'#7a6a9c'}},
+ publication:{bg:'light',col:{bg:'#ffffff',circle_hydrophobic:'#eef2e8',circle_polar:'#eef0f3',circle_positive:'#e4edf7',circle_negative:'#f7e8e4',circle_pocket:'#f2f3f5',circle_border:'#334155',hbond:'#0072b2',hydrophobic:'#e69f00',ionic:'#d55e00',pi:'#666666'}},
+ midnight_teal:{bg:'dark',col:{bg:'#071a1f',circle_hydrophobic:'#12333a',circle_polar:'#17303d',circle_positive:'#18394d',circle_negative:'#3d2c33',circle_pocket:'#0e2931',circle_border:'#5fb3ad',hbond:'#45c4b0',hydrophobic:'#d2a24c',ionic:'#e07a63',pi:'#93b8cc'}}};
+const D2DEF={preset:'calm',rescolor:'type',bg:'light',font:1,rest:'on',distlabels:'on',
+  col:Object.assign({},D2PRESETS.calm.col)};
 let D2=JSON.parse(JSON.stringify(D2DEF));
 function d2Query(){
   const p=new URLSearchParams();
-  p.set('d_rescolor',D2.rescolor);p.set('d_bg',D2.bg);p.set('d_font',D2.font);
+  p.set('d_preset',D2.preset);p.set('d_rescolor',D2.rescolor);p.set('d_bg',D2.bg);p.set('d_font',D2.font);
   p.set('d_rest',D2.rest);p.set('d_distlabels',D2.distlabels);
   Object.keys(D2.col).forEach(k=>p.set('d_col_'+k,D2.col[k]));
   return p.toString()}
@@ -541,11 +560,13 @@ function d2Sync(){
   document.querySelectorAll('[data-d2]').forEach(e=>{const k=e.dataset.d2;
     if(e.type==='checkbox')e.checked=D2[k]!=='off';else e.value=D2[k]});
   document.querySelectorAll('[data-d2c]').forEach(e=>{e.value=D2.col[e.dataset.d2c]});
+  const pr=$('d2preset');if(pr)pr.value=D2.preset||'calm';
   $('d2fv').textContent=Math.round((+D2.font||1)*100)+'%'}
 let __d2=null,__d2tok=0;
 function d2Apply(){clearTimeout(__d2);__d2=setTimeout(()=>{
-  J('/api/settings',{diagram:{rescolor:D2.rescolor,bg:D2.bg,font:D2.font,rest:D2.rest,distlabels:D2.distlabels,
-    col_hbond:D2.col.hbond,col_hydrophobic:D2.col.hydrophobic,col_ionic:D2.col.ionic,col_pi:D2.col.pi}}).catch(()=>{});
+  const dg={preset:D2.preset,rescolor:D2.rescolor,bg:D2.bg,font:D2.font,rest:D2.rest,distlabels:D2.distlabels};
+  Object.keys(D2.col).forEach(k=>dg['col_'+k]=D2.col[k]);
+  J('/api/settings',{diagram:dg}).catch(()=>{});
   refreshDiagram()},140)}
 async function refreshDiagram(){
   if(!jid||!curComp)return;
@@ -556,7 +577,7 @@ async function refreshDiagram(){
     if(!ok||!j||!j.svg){d2Note('The 2D diagram could not be redrawn, so the previous one is still shown. Your results are not affected.');return}
     diagData=j;$('d2').innerHTML=j.svg;
     const n={};j.interactions.forEach(i=>n[i.type]=(n[i.type]||0)+1);
-    $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale capsules are the other pocket residues (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.';
+    $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale circles are the other pocket residues, placed by their real projected position in the pocket (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.';
     const types=[...new Set(j.interactions.map(i=>i.type))].sort((a,b)=>Object.keys(ICOL).indexOf(a)-Object.keys(ICOL).indexOf(b));
     $('leg5').innerHTML=legHTML(types);
     const e=$('d2err');if(e)e.textContent='';
@@ -566,7 +587,9 @@ function d2Note(msg){let el=$('d2err');if(!el){el=document.createElement('div');
 document.querySelectorAll('[data-d2]').forEach(e=>{const k=e.dataset.d2;
   const apply=()=>{D2[k]=e.type==='checkbox'?(e.checked?'on':'off'):(k==='font'?+e.value:e.value);d2Sync();d2Apply()};
   e.oninput=apply;e.onchange=apply});
-document.querySelectorAll('[data-d2c]').forEach(e=>{e.oninput=()=>{D2.col[e.dataset.d2c]=e.value;d2Apply()}});
+document.querySelectorAll('[data-d2c]').forEach(e=>{e.oninput=()=>{D2.col[e.dataset.d2c]=e.value;D2.preset='custom';d2Sync();d2Apply()}});
+$('d2preset').onchange=e=>{const p=D2PRESETS[e.target.value];if(!p){D2.preset='custom';d2Sync();d2Apply();return}
+  D2.preset=e.target.value;D2.bg=p.bg;D2.col=Object.assign({},p.col);d2Sync();d2Apply()};
 $('d2reset').onclick=()=>{D2=JSON.parse(JSON.stringify(D2DEF));d2Sync();d2Apply()};
 const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',cutdepth:1.5};
 let DISP=Object.assign({},DISPDEF);
@@ -933,7 +956,7 @@ async function openComp(c,p){curComp=c;curPose=p;markEntry(c,p);$('vt').textCont
   document.querySelectorAll('#poselist .pill').forEach(e=>e.onclick=()=>openComp(c,+e.dataset.p));
   const {ok,j}=await J(`/api/diagram?id=${jid}&compound=${encodeURIComponent(c)}&pose=${p}&${d2Query()}`);
   if(ok){diagData=j;$('d2').innerHTML=j.svg;const n={};j.interactions.forEach(i=>n[i.type]=(n[i.type]||0)+1);
-   $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale capsules are the other pocket residues (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.'}
+   $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale circles are the other pocket residues, placed by their real projected position in the pocket (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.'}
   else {diagData=null;$('d2').innerHTML='<div class="note" style="padding:20px;color:#555">'+esc(j.error||'')+'</div>'}
   const types=diagData?[...new Set(diagData.interactions.map(i=>i.type))].sort((a,b)=>Object.keys(ICOL).indexOf(a)-Object.keys(ICOL).indexOf(b)):[];
   $('leg5').innerHTML=legHTML(types);
@@ -1225,7 +1248,7 @@ function dl(name,blob){const a=document.createElement('a');a.href=URL.createObje
 $('png3d').onclick=()=>{if(!v5)return;fetch(v5.pngURI()).then(r=>r.blob()).then(b=>dl((curComp||'pose')+'_3D.png',b))};
 $('posepdb').onclick=()=>{const e=(poseData[curComp]||[]).find(x=>x.pose===curPose);if(e)dl(curComp+'_pose'+curPose+'.pdb',new Blob([e.pdb]))};
 $('svgdl').onclick=()=>{if(diagData)dl((curComp||'diagram')+'_2D.svg',new Blob([diagData.svg],{type:'image/svg+xml'}))};
-$('pngdl').onclick=()=>{if(!diagData)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=1800;c.height=1520;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);c.toBlob(b=>dl((curComp||'diagram')+'_2D.png',b))};img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(diagData.svg)};
+$('pngdl').onclick=()=>{if(!diagData)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=1800;c.height=1520;const x=c.getContext('2d');x.fillStyle=(D2.col&&D2.col.bg)||'#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);c.toBlob(b=>dl((curComp||'diagram')+'_2D.png',b))};img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(diagData.svg)};
 // ---------- guide/selftest
 $('selftest').onclick=async()=>{$('stres').innerHTML='Running the known-protein check (3PTB redock, about 1-2 minutes)...';const {ok,j}=await J('/api/selftest',{});if(!ok){$('stres').innerHTML='<div class="alert a-bad">'+esc(j.error)+'</div>';return}startPoll(j.id)};
 // ---------- settings/about
@@ -1248,10 +1271,10 @@ J('/api/about').then(r=>$('verlbl').textContent='v'+r.j.version);
 J('/api/settings').then(r=>{if(!r.ok)return;const st=r.j.settings||{};
   DISP=Object.assign({},DISPDEF,st.display||{});applyTheme(st.theme);dispSync();
   const dg=st.diagram||{};
-  D2=Object.assign({},D2DEF,{rescolor:dg.rescolor||'type',bg:dg.bg||'light',font:dg.font||1,
+  D2=Object.assign({},D2DEF,{preset:dg.preset||'calm',rescolor:dg.rescolor||'type',bg:dg.bg||'light',font:dg.font||1,
     rest:dg.rest||'on',distlabels:dg.distlabels||'on'});
-  D2.col={hbond:dg.col_hbond||D2DEF.col.hbond,hydrophobic:dg.col_hydrophobic||D2DEF.col.hydrophobic,
-    ionic:dg.col_ionic||D2DEF.col.ionic,pi:dg.col_pi||D2DEF.col.pi};d2Sync()}).catch(()=>{});
+  D2.col=Object.assign({},D2DEF.col);
+  Object.keys(D2.col).forEach(k=>{if(dg['col_'+k])D2.col[k]=dg['col_'+k]});d2Sync()}).catch(()=>{});
 
 // ---- ADME & drug-likeness ----
 let admeRows=[];
