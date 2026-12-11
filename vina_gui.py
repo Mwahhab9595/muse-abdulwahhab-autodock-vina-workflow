@@ -24,16 +24,17 @@ _SHUTDOWN_CALLBACK = None
 DISPLAY_DEFAULTS = {"pstyle": "cartoon", "pcolor": "element", "pcolor1": "#93a3c9",
                     "lstyle": "sticks", "lcarbon": "green", "lcolormode": "all",
                     "bg": "navy", "bgcolor": "#0a0f1e",
-                    "labels": "on", "distlabels": "on", "surftype": "vdw", "surfcolor": "#9fb4ff", "surfbyres": "off", "surfopacity": 38, "showprot": "on", "showlig": "on", "showinter": "on",
+                    "labels": "on", "distlabels": "on", "surftype": "vdw", "surfcolor": "#9fb4ff", "surfbyres": "off", "surfopacity": 38, "showprot": "on", "showlig": "on", "showinter": "on", "showhydrogens": "on",
                     "pocket": 0.0, "cutdepth": 1.5}
 DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "pcolor": ("element", "residue", "chain", "single"),
                    "lstyle": ("sticks", "ball", "spheres", "lines"),
                    "lcarbon": ("green", "white", "cyan", "magenta", "yellow", "orange", "purple", "blue"),
-                   "lcolormode": ("all", "element"),
+                   "lcolormode": ("all", "element", "cpk"),
                    "bg": ("navy", "white", "grey", "custom"),
                    "labels": ("on", "off"), "distlabels": ("on", "off"),
-                   "showprot": ("on", "off"), "showlig": ("on", "off"), "showinter": ("on", "off")}
+                   "showprot": ("on", "off"), "showlig": ("on", "off"), "showinter": ("on", "off"),
+                   "showhydrogens": ("on", "off")}
 THEMES = ("dark", "light")
 DIAGRAM_PRESETS = ("journal", "calm", "navy_gold", "sage", "slate_plum", "publication", "midnight_teal", "custom")
 DIAGRAM_COLOR_KEYS = ("col_bg", "col_circle_hydrophobic", "col_circle_polar", "col_circle_positive",

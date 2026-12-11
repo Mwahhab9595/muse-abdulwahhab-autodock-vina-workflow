@@ -46,10 +46,10 @@ def test_pubchem_not_found_message():
 def test_settings_defaults_all_have_labels_or_are_hidden():
     html = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                              "gui", "index.html"), encoding="utf-8").read()
-    hidden = {"display", "theme", "diagram"}
+    hidden = {"display", "theme", "diagram", "radar"}
     for key in vina_gui.DEFAULTS:
         assert key in hidden or (key + ":") in html or (key + ":'") in html, key
-    assert "const SKIP={display:1,theme:1,diagram:1}" in html
+    assert "const SKIP={display:1,theme:1,diagram:1,radar:1}" in html
     assert "SL[k]||" in html
 
 

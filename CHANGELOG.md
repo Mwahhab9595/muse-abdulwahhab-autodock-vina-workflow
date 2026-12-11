@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.5.3 (Muse edition)
+- ADME cards gain "Radar + data SVG/PNG" downloads: one image with the
+  compound name, formula, radar-inside count, the bioavailability radar,
+  every data row and rule/alert badge below it, in the current radar
+  colours/text settings. The radar-only SVG/PNG buttons are unchanged.
+- Settings no longer shows the nested radar settings as a text box
+  ("[object Object]"); the general settings grid now only lists scalar
+  settings, so nested display/diagram/radar settings stay in their panels.
+- 3D ligand display gains a "By element (CPK: carbon grey)" colouring mode:
+  carbon is grey and every other element uses its standard CPK/Jmol colour,
+  with each half-bond coloured by its own atom. The chosen-colour whole-ligand
+  mode and the "Carbon chosen; heteroatoms by element" mode are unchanged.
+- A saved "ligand hydrogens" show/hide toggle in the Display panel; hiding
+  removes hydrogen atoms and their bonds from the 3D ligand drawing only.
+
 ## 2.5.2 (Muse edition)
 - Fixed the PyInstaller error dialogs after a manual update
   (`pyi_rth_pkgres` / "Failed to remove temporary directory" for the

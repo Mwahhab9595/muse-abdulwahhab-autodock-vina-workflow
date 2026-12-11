@@ -426,7 +426,7 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
    <div id="pcolor1wrap"><label>Protein colour</label><input type="color" data-d="pcolor1" value="#93a3c9"></div>
    <div><label>Ligand style</label><select data-d="lstyle"><option value="sticks">Sticks</option><option value="ball">Ball and stick</option><option value="spheres">Spheres</option><option value="lines">Lines</option></select></div>
    <div><label>Ligand colour (whole ligand)</label><select data-d="lcarbon"><option value="green">Green (default)</option><option value="white">White</option><option value="cyan">Cyan</option><option value="magenta">Magenta</option><option value="yellow">Yellow</option><option value="orange">Orange</option><option value="purple">Purple</option><option value="blue">Blue</option></select></div>
-   <div><label>Ligand colouring</label><select data-d="lcolormode"><option value="all">Chosen colour for whole ligand</option><option value="element">Carbon chosen; heteroatoms by element</option></select></div>
+   <div><label>Ligand colouring</label><select data-d="lcolormode"><option value="all">Chosen colour for whole ligand</option><option value="element">Carbon chosen; heteroatoms by element</option><option value="cpk">By element (CPK: carbon grey)</option></select></div>
    <div><label>Background</label><select data-d="bg"><option value="navy">Dark navy (default)</option><option value="white">White</option><option value="grey">Light grey</option><option value="custom">One colour I pick</option></select></div>
    <div id="bgcolorwrap"><label>Background colour</label><input type="color" data-d="bgcolor" value="#0a0f1e"></div>
    <div><label>Residue labels</label><select data-d="labels"><option value="on">Shown</option><option value="off">Hidden</option></select></div>
@@ -434,7 +434,8 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
    <div><label>Show / hide</label><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
     <label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" data-dchk="showprot" style="width:auto" checked>protein</label>
     <label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" data-dchk="showlig" style="width:auto" checked>ligand</label>
-    <label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" data-dchk="showinter" style="width:auto" checked>interactions</label></div></div>
+    <label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" data-dchk="showinter" style="width:auto" checked>interactions</label>
+    <label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" data-dchk="showhydrogens" style="width:auto" checked>ligand hydrogens</label></div></div>
    <div><label>Surface</label><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" id="surf" style="width:auto" checked>on</label><label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" id="cut" style="width:auto" checked>cut front</label></div></div>
    <div><label>Surface type</label><select data-d="surftype"><option value="vdw">Molecular (VDW)</option><option value="ms">Smooth molecular (MS)</option><option value="sas">Solvent accessible (SAS)</option><option value="ses">Solvent excluded (SES)</option></select></div>
    <div><label>Surface colour</label><input type="color" data-d="surfcolor" value="#9fb4ff"></div>
@@ -643,7 +644,7 @@ document.querySelectorAll('[data-d2c]').forEach(e=>{e.oninput=()=>{D2.col[e.data
 $('d2preset').onchange=e=>{const p=D2PRESETS[e.target.value];if(!p){D2.preset='custom';d2Sync();d2Apply();return}
   D2.preset=e.target.value;D2.bg=p.bg;D2.col=Object.assign({},p.col);d2Sync();d2Apply()};
 $('d2reset').onclick=()=>{D2=JSON.parse(JSON.stringify(D2DEF));d2Sync();d2Apply()};
-const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',lcolormode:'all',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',cutdepth:1.5};
+const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',lcolormode:'all',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'on',cutdepth:1.5};
 let DISP=Object.assign({},DISPDEF);
 function applyTheme(t){document.documentElement.dataset.theme=(t==='light')?'light':'dark'}
 let jid=null,timer=null,comps=[],chains=[],cinfo=null,pdbText=null,boxM='cocrystal',selRes=new Set(),boxRes=null,pockIdx=1,curComp=null,curPose=1,poseData=null,recText=null,diagData=null,v1=null,v3=null,v5=null,structCache=null,seqCache=null,ligCodes=null,ligCopy=null,pocketList=null,selPaint=new Set(),dragStart=null,dragMode=true,pepNote='';
@@ -1052,24 +1053,37 @@ const CARBON={green:'greenCarbon',white:'whiteCarbon',cyan:'cyanCarbon',magenta:
 // v1.8.0: the ligand is drawn as inFront shapes (cylinders and spheres), so the pocket surface, the
 // cartoon and the protein sticks can never bury it.
 const CARBON_HEX={green:'#2ecc71',white:'#f2f2f2',cyan:'#22d3ee',magenta:'#e879f9',yellow:'#facc15',orange:'#fb923c',purple:'#a78bfa',blue:'#60a5fa'};
-const ELCOL={N:'#3050f8',O:'#ff2d2d',S:'#e6c419',P:'#ff8000',F:'#90e050',Cl:'#1ff01f',Br:'#a62929',I:'#940094',H:'#e8e8e8'};
+// Standard CPK/Jmol element colours. In CPK mode carbon is grey, as in molecular viewers generally.
+const ELCOL={H:'#ffffff',He:'#d9ffff',Li:'#cc80ff',Be:'#c2ff00',B:'#ffb5b5',C:'#909090',N:'#3050f8',O:'#ff0d0d',F:'#90e050',Ne:'#b3e3f5',Na:'#ab5cf2',Mg:'#8aff00',Al:'#bfa6a6',Si:'#f0c8a0',P:'#ff8000',S:'#ffc832',Cl:'#1ff01f',Ar:'#80d1e3',K:'#8f4bd8',Ca:'#3dff00',Mn:'#9c7ac7',Fe:'#e06633',Co:'#f090a0',Ni:'#50d050',Cu:'#c88033',Zn:'#7d80b0',Br:'#a62929',Se:'#ffa100',I:'#940094',Hg:'#b8b8d0',Pb:'#575961'};
 const ELRAD={C:0.36,N:0.35,O:0.34,S:0.42,P:0.42,F:0.32,Cl:0.4,Br:0.45,I:0.5,H:0.24};
-function ligAtomColor(a){const chosen=CARBON_HEX[DISP.lcarbon]||CARBON_HEX.green;if(DISP.lcolormode!=='element')return chosen;const el=(a.elem||'C');return el==='C'?chosen:(ELCOL[el]||'#b8b8b8')}
+function ligAtomColor(a){const chosen=CARBON_HEX[DISP.lcarbon]||CARBON_HEX.green;const el=(a.elem||'C');
+  if(DISP.lcolormode==='cpk')return ELCOL[el]||'#b8b8b8';
+  if(DISP.lcolormode!=='element')return chosen;
+  return el==='C'?chosen:(ELCOL[el]||'#b8b8b8')}
 function drawLigandShapes(m){
   if(!v5||!m)return 0;
   const at=m.selectedAtoms({});if(!at.length)return 0;
   const stickR=DISP.lstyle==='ball'?0.16:(DISP.lstyle==='lines'?0.06:0.22);
   const ballScale=DISP.lstyle==='ball'?0.28:(DISP.lstyle==='spheres'?0.3:0);
   const seen={};let n=0;
+  const visible=a=>DISP.showhydrogens!=='off'||(a.elem||'C')!=='H';
   at.forEach((a,i)=>{
+    if(!visible(a))return;
     (a.bonds||[]).forEach(j=>{
-      if(j<=i)return;const b=at[j];if(!b)return;const key=i+'-'+j;
+      if(j<=i)return;const b=at[j];if(!b||!visible(b))return;const key=i+'-'+j;
       if(seen[key])return;seen[key]=1;
-      const col=(a.elem==='C'&&b.elem&&b.elem!=='C')?ligAtomColor(b):ligAtomColor(a);
-      v5.addCylinder({start:{x:a.x,y:a.y,z:a.z},end:{x:b.x,y:b.y,z:b.z},radius:stickR,color:col,fromCap:1,toCap:1,inFront:true});
+      if(DISP.lcolormode==='all'){
+        v5.addCylinder({start:{x:a.x,y:a.y,z:a.z},end:{x:b.x,y:b.y,z:b.z},radius:stickR,color:ligAtomColor(a),fromCap:1,toCap:1,inFront:true});
+      }else{
+        // Element modes colour each half-bond by its own atom, as molecular viewers do.
+        const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2};
+        v5.addCylinder({start:{x:a.x,y:a.y,z:a.z},end:mid,radius:stickR,color:ligAtomColor(a),fromCap:1,toCap:1,inFront:true});
+        v5.addCylinder({start:mid,end:{x:b.x,y:b.y,z:b.z},radius:stickR,color:ligAtomColor(b),fromCap:1,toCap:1,inFront:true});
+      }
       n++});
   });
   at.forEach(a=>{
+    if(!visible(a))return;
     const r=ballScale?((ELRAD[a.elem]||0.35)*ballScale*2):stickR;
     v5.addSphere({center:{x:a.x,y:a.y,z:a.z},radius:r,color:ligAtomColor(a),inFront:true});n++});
   return n}
@@ -1093,12 +1107,12 @@ function protStyleSpec(){
   if(c&&c.colorscheme)return {cartoon:Object.assign({opacity:.85},c)};
   return {cartoon:{color:(c&&c.color)||'#7dd3fc',opacity:.88}}}
 function ligStyleSpec(){
-  if(DISP.lcolormode!=='element'){const c=CARBON_HEX[DISP.lcarbon]||CARBON_HEX.green;
+  if(DISP.lcolormode==='all'){const c=CARBON_HEX[DISP.lcarbon]||CARBON_HEX.green;
     if(DISP.lstyle==='ball')return {stick:{radius:.11,color:c},sphere:{scale:.28,color:c}};
     if(DISP.lstyle==='spheres')return {sphere:{scale:.3,color:c}};
     if(DISP.lstyle==='lines')return {line:{linewidth:1.6,color:c}};
     return {stick:{radius:.22,color:c}}}
-  const cs=CARBON[DISP.lcarbon]||'greenCarbon';
+  const cs=DISP.lcolormode==='cpk'?'greyCarbon':(CARBON[DISP.lcarbon]||'greenCarbon');
   if(DISP.lstyle==='ball')return {stick:{radius:.11,colorscheme:cs},sphere:{scale:.28,colorscheme:cs}};
   if(DISP.lstyle==='spheres')return {sphere:{scale:.3,colorscheme:cs}};
   if(DISP.lstyle==='lines')return {line:{linewidth:1.6,colorscheme:cs}};
@@ -1350,9 +1364,9 @@ const SL={exhaustiveness:'Exhaustiveness (search effort, 1-128)',num_poses:'Pose
 const SH={exhaustiveness:'Higher = slower, more thorough. 8 is the Vina default; use 32 or more for final runs.',num_poses:'How many poses Vina returns for each compound.',seed:'The same seed gives the same result.',cpu:'0 uses all available cores.',scoring:'Use vina unless you specifically need vinardo.',energy_range:'Poses farther than this from the best score are discarded.',min_rmsd:'Minimum separation between returned poses.',padding:'Extra space added around the chosen site.',min_box:'The docking box is never smaller than this.',max_box:'The docking box is never larger than this.',rmsd_cutoff:'Redocking must be at or below this RMSD to pass validation.',ph:'pH used when adding protein hydrogens.',keep_waters:'1 keeps waters during receptor preparation; 0 removes them.',keep_metals:'1 keeps metals during receptor preparation; 0 removes them.',ligand_ph:'0 uses each ligand exactly as written; otherwise protonate at this pH.',enumerate_tautomers:'1 docks tautomers as separate entries.',enumerate_stereoisomers:'1 docks stereoisomers as separate entries.',vina_path:'Leave empty to use the bundled Vina.'};
 let setLimits={};
 async function loadSettings(){const {j}=await J('/api/settings');setLimits=j.limits;
-  const SKIP={display:1,theme:1,diagram:1};
+  const SKIP={display:1,theme:1,diagram:1,radar:1};
   if($('themesel'))$('themesel').value=j.settings.theme||'dark';
-  $('setgrid').innerHTML=Object.keys(j.defaults).filter(k=>!SKIP[k]).map(k=>`<div><label>${esc(SL[k]||k.replace(/_/g,' '))}</label><input data-s="${k}" value="${esc(j.settings[k]??j.defaults[k]??'')}">${SH[k]?`<div class="hint">${esc(SH[k])}</div>`:''}</div>`).join('')}
+  $('setgrid').innerHTML=Object.keys(j.defaults).filter(k=>!SKIP[k]&&['string','number','boolean'].includes(typeof j.defaults[k])).map(k=>`<div><label>${esc(SL[k]||k.replace(/_/g,' '))}</label><input data-s="${k}" value="${esc(j.settings[k]??j.defaults[k]??'')}">${SH[k]?`<div class="hint">${esc(SH[k])}</div>`:''}</div>`).join('')}
 $('saveset').onclick=async()=>{const b={};document.querySelectorAll('[data-s]').forEach(i=>b[i.dataset.s]=i.value);const {ok,j}=await J('/api/settings',b);
   if(ok){applyTheme(b.theme);if(j.settings){DISP=Object.assign({},DISPDEF,j.settings.display||{});dispSync()}}
   $('setmsg').innerHTML=ok?'<span style="color:var(--ok)">Saved.</span>':'<span style="color:var(--bad)">'+esc(j.error)+'</span>'};
@@ -1417,23 +1431,23 @@ function radarApply(){clearTimeout(__radarT);__radarT=setTimeout(()=>{J('/api/se
 document.querySelectorAll('[data-radar]').forEach(e=>{const k=e.dataset.radar;const apply=()=>{RADAR[k]=e.type==='checkbox'?(e.checked?'on':'off'):(e.type==='range'?+e.value:e.value);radarSync();radarApply()};e.oninput=apply;e.onchange=apply});
 radarSync();
 $('radarreset').onclick=()=>{RADAR=Object.assign({},RADARDEF);radarSync();radarApply()};
-function radarSVG(r){
+function radarSVG(r,exportW,exportX,exportY){
   const axes=Object.entries(r.radar||{}); if(!axes.length)return '';
-  const W=+RADAR.size||220,H=Math.round(W*215/220),cx=W/2,cy=H*105/215,R=W*72/220; let pts='',grid='',labels='';
+  const W=exportW||+RADAR.size||220,H=Math.round(W*215/220),cx=W/2,cy=H*105/215,R=W*72/220,sc=W/(+RADAR.size||220); let pts='',grid='',labels='';
   axes.forEach(([k,v],i)=>{
     const a=-Math.PI/2+i*2*Math.PI/axes.length;
     const lo=v.min-(v.max-v.min)*0.25, hi=v.max+(v.max-v.min)*0.25;
     const t=Math.max(0,Math.min(1,(v.value-lo)/(hi-lo)));
     pts+=(cx+R*t*Math.cos(a)).toFixed(1)+','+(cy+R*t*Math.sin(a)).toFixed(1)+' ';
-    grid+='<line x1="'+cx+'" y1="'+cy+'" x2="'+(cx+R*Math.cos(a)).toFixed(1)+'" y2="'+(cy+R*Math.sin(a)).toFixed(1)+'" stroke="'+RADAR.grid+'" stroke-width="0.7"/>';
+    grid+='<line x1="'+cx+'" y1="'+cy+'" x2="'+(cx+R*Math.cos(a)).toFixed(1)+'" y2="'+(cy+R*Math.sin(a)).toFixed(1)+'" stroke="'+RADAR.grid+'" stroke-width="'+(0.7*sc)+'"/>';
     const lab=k.split(' ')[0]+(RADAR.showvalues==='on'?' '+v.value:'');
-    labels+='<text x="'+(cx+(R+16)*Math.cos(a)).toFixed(1)+'" y="'+(cy+(R+16)*Math.sin(a)).toFixed(1)+'" font-size="'+RADAR.fontsize+'" font-weight="'+RADAR.fontweight+'" fill="'+RADAR.text+'" text-anchor="middle" font-family="Arial">'+esc(lab)+'</text>';
+    labels+='<text x="'+(cx+(R+16*sc)*Math.cos(a)).toFixed(1)+'" y="'+(cy+(R+16*sc)*Math.sin(a)).toFixed(1)+'" font-size="'+(RADAR.fontsize*sc)+'" font-weight="'+RADAR.fontweight+'" fill="'+RADAR.text+'" text-anchor="middle" font-family="Arial">'+esc(lab)+'</text>';
   });
-  return '<svg data-radar-svg="1" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Bioavailability radar">'
+  return '<svg data-radar-svg="1" '+(exportX!==undefined?'x="'+exportX+'" y="'+exportY+'" ':'')+'width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Bioavailability radar">'
     +'<rect width="100%" height="100%" fill="'+RADAR.bg+'"/>'
-    +'<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="none" stroke="'+RADAR.grid+'" stroke-width="0.7"/>'
-    +'<circle cx="'+cx+'" cy="'+cy+'" r="'+(R*0.66)+'" fill="'+RADAR.optimal+'" fill-opacity="'+((+RADAR.optimalopacity||0)/100)+'" stroke="'+RADAR.optimal+'" stroke-width="0.7"/>'
-    +grid+'<polygon points="'+pts+'" fill="'+RADAR.fill+'" fill-opacity="'+((+RADAR.fillopacity||0)/100)+'" stroke="'+RADAR.line+'" stroke-width="'+RADAR.linewidth+'"/>'+labels+'</svg>';
+    +'<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="none" stroke="'+RADAR.grid+'" stroke-width="'+(0.7*sc)+'"/>'
+    +'<circle cx="'+cx+'" cy="'+cy+'" r="'+(R*0.66)+'" fill="'+RADAR.optimal+'" fill-opacity="'+((+RADAR.optimalopacity||0)/100)+'" stroke="'+RADAR.optimal+'" stroke-width="'+(0.7*sc)+'"/>'
+    +grid+'<polygon points="'+pts+'" fill="'+RADAR.fill+'" fill-opacity="'+((+RADAR.fillopacity||0)/100)+'" stroke="'+RADAR.line+'" stroke-width="'+(RADAR.linewidth*sc)+'"/>'+labels+'</svg>';
 }
 function radarDownload(btn,kind){
   const card=btn.closest('.admecard'),svg=card&&card.querySelector('[data-radar-svg]');if(!svg)return;
@@ -1442,19 +1456,58 @@ function radarDownload(btn,kind){
   if(kind==='svg'){dl(name+'_bioavailability_radar.svg',new Blob([text],{type:'image/svg+xml'}));return}
   const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=img.width*3;c.height=img.height*3;const x=c.getContext('2d');x.fillStyle=RADAR.bg;x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);c.toBlob(b=>dl(name+'_bioavailability_radar.png',b))};
   img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(text)}
+
+function radarDataSVG(r){
+  const W=560,pad=30,radarW=Math.min(440,Math.max(320,(+RADAR.size||220)*1.7)),radarH=Math.round(radarW*215/220);
+  const rows=[['MW',r.mw,'LogP',r.logp],['TPSA',r.tpsa,'HBD / HBA',r.hbd+' / '+r.hba],
+    ['Rot. bonds',r.rotatable_bonds,'Rings',r.rings],['logS (ESOL)',r.logS_esol,'Solubility',r.solubility_class],
+    ['GI absorption*',r.gi_absorption_estimate,'BBB permeant*',r.bbb_permeant_estimate],
+    ['Synthetic accessibility',r.synthetic_accessibility??'n/a','Fsp3',r.fraction_csp3]];
+  const badgeCol={ok:'#7fc8a9',warn:'#d9bc7f',bad:'#e08a7d'};
+  const badges=Object.entries(r.rules||{}).map(([k,v])=>[k+': '+v.violations+' violation'+(v.violations===1?'':'s'),v.violations===0?'ok':v.violations===1?'warn':'bad'])
+    .concat([...(r.pains_alerts||[]).map(a=>['PAINS: '+a,'bad']),...(r.brenk_alerts||[]).map(a=>['Brenk: '+a,'warn']),
+             ...(r.toxicity_alerts||[]).map(a=>['Tox alert: '+a.alert,'warn'])]);
+  if(!badges.some(b=>/^(PAINS|Brenk|Tox alert):/.test(b[0])))badges.push(['No PAINS / Brenk / toxicity alerts','ok']);
+  let bx=pad,by=0;const placed=badges.map(([txt,cls])=>{const w=Math.min(W-2*pad,26+txt.length*6.9);
+    if(bx+w>W-pad){bx=pad;by+=36}const out={txt,cls,x:bx,y:by,w};bx+=w+8;return out});
+  const badgeRows=by/36+1,H=84+radarH+18+rows.length*34+16+badgeRows*36+34;
+  const tx=(x,y,txt,size,weight,opacity)=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" font-weight="'+weight+'" fill="'+RADAR.text+'" fill-opacity="'+(opacity??1)+'" font-family="Arial">'+esc(txt)+'</text>';
+  let out='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Bioavailability radar and ADME data">'
+    +'<rect width="100%" height="100%" rx="20" fill="'+RADAR.bg+'" stroke="'+RADAR.grid+'" stroke-opacity="0.45"/>'
+    +tx(pad,42,r.name,27,Math.max(700,+RADAR.fontweight||600))
+    +tx(pad,68,r.formula+' · radar inside '+r.radar_inside+'/6',15,+RADAR.fontweight||600,0.75)
+    +radarSVG(r,radarW,(W-radarW)/2,82);
+  let y=82+radarH+24;
+  rows.forEach(row=>{out+='<line x1="'+pad+'" y1="'+(y+10)+'" x2="'+(W-pad)+'" y2="'+(y+10)+'" stroke="'+RADAR.grid+'" stroke-opacity="0.28"/>'
+    +tx(pad,y,row[0],14.5,+RADAR.fontweight||600,0.78)+tx(pad+166,y,row[1],15.5,700)
+    +tx(pad+262,y,row[2],14.5,+RADAR.fontweight||600,0.78)+tx(pad+408,y,row[3],15.5,700);y+=34});
+  y+=8;
+  placed.forEach(b=>{out+='<rect x="'+b.x+'" y="'+(y+b.y)+'" width="'+b.w+'" height="27" rx="13.5" fill="'+badgeCol[b.cls]+'" fill-opacity="0.14"/>'
+    +'<text x="'+(b.x+b.w/2)+'" y="'+(y+b.y+18)+'" font-size="12.5" font-weight="700" fill="'+badgeCol[b.cls]+'" text-anchor="middle" font-family="Arial">'+esc(b.txt)+'</text>'});
+  out+=tx(pad,H-18,'* rough estimate only, not measured data.',13,+RADAR.fontweight||600,0.72)+'</svg>';
+  return out;
+}
+function radarDataDownload(btn,kind){
+  const card=btn.closest('.admecard'),r=card&&admeRows[+card.dataset.admeIndex];if(!r)return;
+  const name=String(r.name||'compound').replace(/[^\w.-]+/g,'_'),text=radarDataSVG(r);
+  if(kind==='svg'){dl(name+'_bioavailability_radar_data.svg',new Blob([text],{type:'image/svg+xml'}));return}
+  const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=img.width*3;c.height=img.height*3;
+    const x=c.getContext('2d');x.fillStyle=RADAR.bg;x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+    c.toBlob(b=>dl(name+'_bioavailability_radar_data.png',b))};
+  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(text)}
 function chip(txt,cls){return '<span class="chip '+cls+'">'+esc(txt)+'</span>'}
 function renderADME(rows){
   admeRows=rows||[];
   if(!admeRows.length){$('adme-out').innerHTML='No compounds to calculate. Add compounds in step 2 first.';return}
-  $('adme-out').innerHTML='<div class="admegrid">'+admeRows.map(r=>{
+  $('adme-out').innerHTML='<div class="admegrid">'+admeRows.map((r,idx)=>{
     if(r.error)return '<div class="admecard"><h3>'+esc(r.name)+'</h3><div class="alert a-bad">'+esc(r.error)+'</div></div>';
     const rules=Object.entries(r.rules).map(([k,v])=>chip(k+': '+v.violations+' violation'+(v.violations===1?'':'s'),v.violations===0?'ok':v.violations===1?'warn':'bad')).join('');
     const alerts=[...(r.pains_alerts||[]).map(a=>chip('PAINS: '+a,'bad')),
                   ...(r.brenk_alerts||[]).map(a=>chip('Brenk: '+a,'warn')),
                   ...(r.toxicity_alerts||[]).map(a=>chip('Tox alert: '+a.alert,'warn'))].join('')
                   || chip('No PAINS / Brenk / toxicity alerts','ok');
-    return '<div class="admecard"><h3>'+esc(r.name)+'</h3><div class="note" style="margin:0">'+esc(r.formula)+' &middot; radar inside '+r.radar_inside+'/6</div>'
-      +'<div class="radarwrap">'+radarSVG(r)+'</div><div style="display:flex;gap:8px;justify-content:center"><button class="btn ghost radar-svg" type="button">Save radar SVG</button><button class="btn ghost radar-png" type="button">Save radar PNG</button></div>'
+    return '<div class="admecard" data-adme-index="'+idx+'"><h3>'+esc(r.name)+'</h3><div class="note" style="margin:0">'+esc(r.formula)+' &middot; radar inside '+r.radar_inside+'/6</div>'
+      +'<div class="radarwrap">'+radarSVG(r)+'</div><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn ghost radar-svg" type="button">Save radar SVG</button><button class="btn ghost radar-png" type="button">Save radar PNG</button><button class="btn ghost radar-data-svg" type="button">Radar + data SVG</button><button class="btn ghost radar-data-png" type="button">Radar + data PNG</button></div>'
       +'<table class="admetable">'
       +'<tr><td>MW</td><td><b>'+r.mw+'</b></td><td>LogP</td><td><b>'+r.logp+'</b></td></tr>'
       +'<tr><td>TPSA</td><td><b>'+r.tpsa+'</b></td><td>HBD / HBA</td><td><b>'+r.hbd+' / '+r.hba+'</b></td></tr>'
@@ -1467,6 +1520,8 @@ function renderADME(rows){
   }).join('')+'</div>';
   document.querySelectorAll('.radar-svg').forEach(b=>b.onclick=()=>radarDownload(b,'svg'));
   document.querySelectorAll('.radar-png').forEach(b=>b.onclick=()=>radarDownload(b,'png'));
+  document.querySelectorAll('.radar-data-svg').forEach(b=>b.onclick=()=>radarDataDownload(b,'svg'));
+  document.querySelectorAll('.radar-data-png').forEach(b=>b.onclick=()=>radarDataDownload(b,'png'));
 }
 $('adme-go').onclick=async()=>{
   const list=(typeof comps!=='undefined'?comps:[]).filter(c=>c.smiles&&c.level!=='reject')

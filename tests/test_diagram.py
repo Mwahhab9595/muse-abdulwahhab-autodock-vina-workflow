@@ -96,6 +96,8 @@ def test_diagram_colour_settings_are_validated_and_saved_shape():
 def test_gui_offers_presets_and_circle_colour_pickers():
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     html = open(os.path.join(here, "gui", "index.html"), encoding="utf-8").read()
+    assert 'radar:1' in html  # nested radar settings never render as [object Object]
+    assert "['string','number','boolean'].includes(typeof j.defaults[k])" in html
     for token in ('id="d2preset"', 'value="navy_gold"', 'value="publication"',
                   'data-d2c="bg"', 'data-d2c="circle_hydrophobic"', 'data-d2c="circle_polar"',
                   'data-d2c="circle_positive"', 'data-d2c="circle_negative"',
@@ -229,6 +231,8 @@ def test_circle_text_settings_validated_and_gui_controls():
     assert bad["labelcolorvalue"] == G.DIAGRAM_DEFAULTS["labelcolorvalue"]
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     html = open(os.path.join(here, "gui", "index.html"), encoding="utf-8").read()
+    assert 'radar:1' in html  # nested radar settings never render as [object Object]
+    assert "['string','number','boolean'].includes(typeof j.defaults[k])" in html
     for token in ('data-d2="labelfont"', 'data-d2="labelformat"', 'value="upper"',
                   'value="one"', 'data-d2="labelbold"', 'data-d2="labelcolormode"',
                   'data-d2="labelcolorvalue"'):
@@ -353,8 +357,12 @@ def test_circle_line_distance_customisation_and_gui_regressions():
     # Report/Table follow the selected pose and say so in their titles.
     assert "showTable(false)" in html and "showReport(false)" in html
     assert "Interactions table - " in html and "Report - " in html
+    assert 'radar:1' in html  # nested radar settings never render as [object Object]
+    assert "['string','number','boolean'].includes(typeof j.defaults[k])" in html
     for token in ('data-d2="circlesize"', 'data-d2="linewidth"', 'data-d2="distfont"',
-                  'data-d2="distweight"', 'data-radar="fill"', 'Save radar SVG'):
+                  'data-d2="distweight"', 'data-radar="fill"', 'Save radar SVG',
+                  'Save radar PNG', 'Radar + data SVG', 'Radar + data PNG',
+                  'function radarDataSVG', 'radar inside '):
         assert token in html
 
 
@@ -389,12 +397,22 @@ def test_whole_ligand_colour_and_fixed_2d_orientation_note():
     assert "Carbon chosen; heteroatoms by element" in html
     assert "lcolormode:'all'" in html
     assert "if(DISP.lcolormode!=='element')return chosen" in html
+    assert "By element (CPK: carbon grey)" in html
+    assert "C:'#909090'" in html and "O:'#ff0d0d'" in html and "N:'#3050f8'" in html
+    assert "if(DISP.lcolormode==='cpk')return ELCOL[el]" in html
+    assert 'data-dchk="showhydrogens"' in html and "ligand hydrogens" in html
+    assert "showhydrogens:'on'" in html
+    assert "const visible=a=>DISP.showhydrogens!=='off'||(a.elem||'C')!=='H'" in html
     assert "2D ligand orientation is fixed for every pose" in html
     assert "residues, interactions and distances follow the selected pose" in html
     import vina_gui as G
     assert G.DISPLAY_DEFAULTS["lcolormode"] == "all"
     assert G.clean_display({"lcarbon": "magenta"})["lcolormode"] == "all"
     assert G.clean_display({"lcarbon": "cyan", "lcolormode": "element"})["lcolormode"] == "element"
+    assert G.clean_display({"lcolormode": "cpk"})["lcolormode"] == "cpk"
+    assert G.DISPLAY_DEFAULTS["showhydrogens"] == "on"
+    assert G.clean_display({"showhydrogens": "off"})["showhydrogens"] == "off"
+    assert G.clean_display({})["showhydrogens"] == "on"
 
 
 def test_header_and_favicon_use_app_icon():
