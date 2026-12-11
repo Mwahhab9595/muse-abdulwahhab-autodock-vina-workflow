@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.7 (Muse edition)
+- Circle-text controls for the 2D diagram: text size, bold on/off, name format
+  (Asp189 / ASP189 / D189) and text colour (auto contrast or a picked colour).
+  Saved with settings and reflected in SVG/PNG export; larger text is shrunk to
+  fit its circle, so the strict no-circle-over-ligand rule still holds.
+
 ## 1.9.6 (Muse edition)
 - Strict 2D layout rule: no residue circle may overlap the ligand drawing at all.
   Circles are placed at the nearest feasible position to their real projected pocket

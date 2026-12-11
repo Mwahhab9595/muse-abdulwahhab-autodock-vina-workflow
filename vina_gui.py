@@ -36,6 +36,8 @@ DIAGRAM_COLOR_KEYS = ("col_bg", "col_circle_hydrophobic", "col_circle_polar", "c
                       "col_circle_negative", "col_circle_pocket", "col_circle_border",
                       "col_hbond", "col_hydrophobic", "col_ionic", "col_pi")
 DIAGRAM_DEFAULTS = {"preset": "calm", "rescolor": "type", "bg": "light", "font": 1.0, "rest": "on", "distlabels": "on",
+                    "labelfont": 1.0, "labelbold": "on", "labelformat": "title",
+                    "labelcolormode": "auto", "labelcolorvalue": "#12233f",
                     "col_bg": "#fbfcfe", "col_circle_hydrophobic": "#f0b84a", "col_circle_polar": "#2db3a4",
                     "col_circle_positive": "#4a90d9", "col_circle_negative": "#e85d4f",
                     "col_circle_pocket": "#aebfd2", "col_circle_border": "#33507c",
@@ -63,6 +65,19 @@ def clean_diagram(v):
         if k == "font":
             try: out[k] = max(0.7, min(1.6, float(val)))
             except (TypeError, ValueError): pass
+            continue
+        if k == "labelfont":
+            try: out[k] = max(0.6, min(1.8, float(val)))
+            except (TypeError, ValueError): pass
+            continue
+        if k == "labelbold": out[k] = "off" if str(val) == "off" else "on"; continue
+        if k == "labelformat":
+            out[k] = str(val) if str(val) in ("title", "upper", "one") else "title"; continue
+        if k == "labelcolormode": out[k] = "custom" if str(val) == "custom" else "auto"; continue
+        if k == "labelcolorvalue":
+            s = str(val).strip().lower()
+            if re.fullmatch(r"#[0-9a-f]{6}", s): out[k] = s
+            elif re.fullmatch(r"#[0-9a-f]{3}", s): out[k] = "#" + "".join(c * 2 for c in s[1:])
             continue
         if k == "bg": out[k] = "dark" if str(val) == "dark" else "light"; continue
         if k == "surftype": out[k] = str(val) if str(val) in ("vdw", "ms", "sas", "ses") else "vdw"; continue
@@ -601,7 +616,8 @@ def results(jid):
     return res
 
 _DIAG_CACHE = {}
-_GEOM_KEYS = ("preset", "bg", "font", "rest", "distlabels", "rescolor") + DIAGRAM_COLOR_KEYS
+_GEOM_KEYS = ("preset", "bg", "font", "rest", "distlabels", "rescolor", "labelfont", "labelbold",
+              "labelformat", "labelcolormode", "labelcolorvalue") + DIAGRAM_COLOR_KEYS
 
 
 def diagram(jid, comp, pose, opts=None):

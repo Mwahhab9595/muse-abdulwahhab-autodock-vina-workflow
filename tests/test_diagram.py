@@ -194,3 +194,42 @@ def test_no_residue_circle_overlaps_large_ligand():
     svg, _ = A.diagram_svg(mol, prot, "large ligand clearance check")
     ET.fromstring(svg)
     _assert_no_circle_over_ligand(svg)
+
+
+def test_circle_text_size_colour_bold_and_name_formats():
+    import re
+    # Upper-case format, bigger bold custom-coloured text; canonical data-residue is unchanged.
+    svg, _ = _ben_diagram({"labelfont": 1.3, "labelbold": "on", "labelformat": "upper",
+                           "labelcolormode": "custom", "labelcolorvalue": "#10233f"})
+    ET.fromstring(svg)
+    assert 'data-residue="Asp189:A"' in svg
+    m = re.search(r'data-circle-label="ASP189:A"[^>]*font-size="([0-9.]+)" font-weight="800"[^>]*fill="#10233f"', svg)
+    assert m and float(m.group(1)) > 15.0
+    _assert_no_circle_over_ligand(svg)
+    # One-letter format, normal weight, auto contrast colour.
+    svg, _ = _ben_diagram({"labelbold": "off", "labelformat": "one"})
+    assert 'data-circle-label="D189:A"' in svg and 'data-label-format="one"' in svg
+    assert 'font-weight="400"' in svg
+    _assert_no_circle_over_ligand(svg)
+    # Even the largest text scale is shrunk to fit its circle and never moves a circle
+    # onto the ligand.
+    svg, _ = _ben_diagram({"labelfont": 1.8, "labelformat": "upper"})
+    _assert_no_circle_over_ligand(svg)
+
+
+def test_circle_text_settings_validated_and_gui_controls():
+    import vina_gui as G
+    out = G.clean_diagram({"labelfont": 9, "labelbold": "off", "labelformat": "one",
+                           "labelcolormode": "custom", "labelcolorvalue": "#ABC"})
+    assert out["labelfont"] == 1.8 and out["labelbold"] == "off"
+    assert out["labelformat"] == "one" and out["labelcolormode"] == "custom"
+    assert out["labelcolorvalue"] == "#aabbcc"
+    bad = G.clean_diagram({"labelfont": "big", "labelformat": "long", "labelcolorvalue": "red"})
+    assert bad["labelfont"] == 1.0 and bad["labelformat"] == "title"
+    assert bad["labelcolorvalue"] == G.DIAGRAM_DEFAULTS["labelcolorvalue"]
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    html = open(os.path.join(here, "gui", "index.html"), encoding="utf-8").read()
+    for token in ('data-d2="labelfont"', 'data-d2="labelformat"', 'value="upper"',
+                  'value="one"', 'data-d2="labelbold"', 'data-d2="labelcolormode"',
+                  'data-d2="labelcolorvalue"'):
+        assert token in html

@@ -448,6 +448,14 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
      <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-d2="rest" style="width:auto" checked>other pocket residues</label>
      <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-d2="distlabels" style="width:auto" checked>distance labels</label>
     </div>
+    <div class="note" style="margin:8px 0 2px">Text inside circles</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+     <div style="min-width:150px"><label>Circle text size <span id="d2lfv">100%</span></label><input type="range" min="0.6" max="1.8" step="0.05" data-d2="labelfont" value="1"></div>
+     <div><label>Name format</label><select data-d2="labelformat"><option value="title">Asp189</option><option value="upper">ASP189</option><option value="one">D189</option></select></div>
+     <div><label>Text colour</label><select data-d2="labelcolormode"><option value="auto">Auto contrast</option><option value="custom">One colour I pick</option></select></div>
+     <div><label>Picked text colour</label><input type="color" data-d2="labelcolorvalue" value="#12233f"></div>
+     <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-d2="labelbold" style="width:auto" checked><b>Bold circle text</b></label>
+    </div>
     <div class="note" style="margin:8px 0 2px">Circles &amp; background</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
      <div><label>Background</label><input type="color" data-d2c="bg" value="#fbfcfe"></div>
@@ -547,13 +555,15 @@ const D2PRESETS={
  slate_plum:{bg:'light',col:{bg:'#f8f7fa',circle_hydrophobic:'#e0aa4e',circle_polar:'#35a3a5',circle_positive:'#5b84c9',circle_negative:'#d95d6a',circle_pocket:'#a7b0c2',circle_border:'#4b5875',hbond:'#4f7fa8',hydrophobic:'#a97a3f',ionic:'#b04a5a',pi:'#7a6a9c'}},
  publication:{bg:'light',col:{bg:'#ffffff',circle_hydrophobic:'#e69f00',circle_polar:'#009e8c',circle_positive:'#0072b2',circle_negative:'#d55e00',circle_pocket:'#b9c4cf',circle_border:'#334155',hbond:'#0072b2',hydrophobic:'#e69f00',ionic:'#d55e00',pi:'#666666'}},
  midnight_teal:{bg:'dark',col:{bg:'#071a1f',circle_hydrophobic:'#d99a2b',circle_polar:'#1fae9d',circle_positive:'#3f8fd2',circle_negative:'#e05a4a',circle_pocket:'#2c5468',circle_border:'#5fb3ad',hbond:'#45c4b0',hydrophobic:'#d2a24c',ionic:'#e07a63',pi:'#93b8cc'}}};
-const D2DEF={preset:'calm',rescolor:'type',bg:'light',font:1,rest:'on',distlabels:'on',
+const D2DEF={preset:'calm',rescolor:'type',bg:'light',font:1,rest:'on',distlabels:'on',labelfont:1,labelbold:'on',labelformat:'title',labelcolormode:'auto',labelcolorvalue:'#12233f',
   col:Object.assign({},D2PRESETS.calm.col)};
 let D2=JSON.parse(JSON.stringify(D2DEF));
 function d2Query(){
   const p=new URLSearchParams();
   p.set('d_preset',D2.preset);p.set('d_rescolor',D2.rescolor);p.set('d_bg',D2.bg);p.set('d_font',D2.font);
   p.set('d_rest',D2.rest);p.set('d_distlabels',D2.distlabels);
+  p.set('d_labelfont',D2.labelfont);p.set('d_labelbold',D2.labelbold);p.set('d_labelformat',D2.labelformat);
+  p.set('d_labelcolormode',D2.labelcolormode);p.set('d_labelcolorvalue',D2.labelcolorvalue);
   Object.keys(D2.col).forEach(k=>p.set('d_col_'+k,D2.col[k]));
   return p.toString()}
 function d2Sync(){
@@ -561,10 +571,11 @@ function d2Sync(){
     if(e.type==='checkbox')e.checked=D2[k]!=='off';else e.value=D2[k]});
   document.querySelectorAll('[data-d2c]').forEach(e=>{e.value=D2.col[e.dataset.d2c]});
   const pr=$('d2preset');if(pr)pr.value=D2.preset||'calm';
-  $('d2fv').textContent=Math.round((+D2.font||1)*100)+'%'}
+  $('d2fv').textContent=Math.round((+D2.font||1)*100)+'%';
+  const lf=$('d2lfv');if(lf)lf.textContent=Math.round((+D2.labelfont||1)*100)+'%'}
 let __d2=null,__d2tok=0;
 function d2Apply(){clearTimeout(__d2);__d2=setTimeout(()=>{
-  const dg={preset:D2.preset,rescolor:D2.rescolor,bg:D2.bg,font:D2.font,rest:D2.rest,distlabels:D2.distlabels};
+  const dg={preset:D2.preset,rescolor:D2.rescolor,bg:D2.bg,font:D2.font,rest:D2.rest,distlabels:D2.distlabels,labelfont:D2.labelfont,labelbold:D2.labelbold,labelformat:D2.labelformat,labelcolormode:D2.labelcolormode,labelcolorvalue:D2.labelcolorvalue};
   Object.keys(D2.col).forEach(k=>dg['col_'+k]=D2.col[k]);
   J('/api/settings',{diagram:dg}).catch(()=>{});
   refreshDiagram()},140)}
@@ -585,7 +596,7 @@ async function refreshDiagram(){
 }
 function d2Note(msg){let el=$('d2err');if(!el){el=document.createElement('div');el.id='d2err';el.className='note';el.style.margin='4px 0 0';$('d2').parentElement.insertBefore(el,$('d2').nextSibling)}el.textContent=msg}
 document.querySelectorAll('[data-d2]').forEach(e=>{const k=e.dataset.d2;
-  const apply=()=>{D2[k]=e.type==='checkbox'?(e.checked?'on':'off'):(k==='font'?+e.value:e.value);d2Sync();d2Apply()};
+  const apply=()=>{D2[k]=e.type==='checkbox'?(e.checked?'on':'off'):((k==='font'||k==='labelfont')?+e.value:e.value);d2Sync();d2Apply()};
   e.oninput=apply;e.onchange=apply});
 document.querySelectorAll('[data-d2c]').forEach(e=>{e.oninput=()=>{D2.col[e.dataset.d2c]=e.value;D2.preset='custom';d2Sync();d2Apply()}});
 $('d2preset').onchange=e=>{const p=D2PRESETS[e.target.value];if(!p){D2.preset='custom';d2Sync();d2Apply();return}
@@ -1272,7 +1283,8 @@ J('/api/settings').then(r=>{if(!r.ok)return;const st=r.j.settings||{};
   DISP=Object.assign({},DISPDEF,st.display||{});applyTheme(st.theme);dispSync();
   const dg=st.diagram||{};
   D2=Object.assign({},D2DEF,{preset:dg.preset||'calm',rescolor:dg.rescolor||'type',bg:dg.bg||'light',font:dg.font||1,
-    rest:dg.rest||'on',distlabels:dg.distlabels||'on'});
+    rest:dg.rest||'on',distlabels:dg.distlabels||'on',labelfont:dg.labelfont||1,labelbold:dg.labelbold||'on',
+    labelformat:dg.labelformat||'title',labelcolormode:dg.labelcolormode||'auto',labelcolorvalue:dg.labelcolorvalue||'#12233f'});
   D2.col=Object.assign({},D2DEF.col);
   Object.keys(D2.col).forEach(k=>{if(dg['col_'+k])D2.col[k]=dg['col_'+k]});d2Sync()}).catch(()=>{});
 

@@ -385,8 +385,21 @@ def _projected_layout(spots, atoms_px, bonds, bounds):
         sp["r"] = float(math.hypot(sp["x"] - centre[0], sp["y"] - centre[1]))
     return ligand_box
 
-def _res_label(resname, resnum, chain):
-    lab = resname.capitalize() + resnum
+_AA_ONE = {"ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C",
+           "GLN": "Q", "GLU": "E", "GLY": "G", "HIS": "H", "ILE": "I",
+           "LEU": "L", "LYS": "K", "MET": "M", "MSE": "M", "PHE": "F",
+           "PRO": "P", "SER": "S", "THR": "T", "TRP": "W", "TYR": "Y",
+           "VAL": "V", "SEC": "U", "PYL": "O"}
+
+def _res_label(resname, resnum, chain, fmt="title"):
+    """Residue label in the chosen style: Asp189 (title), ASP189 (upper) or D189 (one)."""
+    rn = str(resname).strip().upper()
+    if fmt == "upper":
+        lab = rn + str(resnum)
+    elif fmt == "one":
+        lab = _AA_ONE.get(rn, rn.capitalize()) + str(resnum)
+    else:
+        lab = rn.capitalize() + str(resnum)
     return lab + (":" + chain if chain.strip() else "")
 
 
@@ -409,7 +422,9 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     Residues are placed by projecting their real pocket coordinates into the ligand plane.
     opts: preset (see DIAGRAM_PRESETS) or custom col_bg / col_circle_* / col_circle_border /
     col_hbond / col_hydrophobic / col_ionic / col_pi colours; bg light|dark for compatibility;
-    rest and distlabels on|off; font scale; rescolor type|inter|mono."""
+    rest and distlabels on|off; font scale; rescolor type|inter|mono; circle-text
+    labelfont scale, labelbold on|off, labelformat title|upper|one, and
+    labelcolormode auto|custom with labelcolorvalue."""
     from rdkit import Chem
     from rdkit.Chem import AllChem
     from rdkit.Chem.Draw import rdMolDraw2D
@@ -426,6 +441,13 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     SHOW_DIST = o.get("distlabels", "on") != "off"
     MONO = o.get("rescolor") == "mono"
     INTERCOL = o.get("rescolor") == "inter"      # colour the circles by interaction type
+    try: LABEL_FS = max(0.6, min(1.8, float(o.get("labelfont") or 1.0)))
+    except Exception: LABEL_FS = 1.0
+    LABEL_BOLD = o.get("labelbold", "on") != "off"
+    LABEL_FMT = o.get("labelformat") if o.get("labelformat") in ("title", "upper", "one") else "title"
+    LABEL_CUSTOM = _hex_color(o.get("labelcolorvalue"), "#12233f") if o.get("labelcolormode") == "custom" else None
+    def label_fill(circle_fill):
+        return LABEL_CUSTOM or _contrast_text(circle_fill)
     RAD = 40.0 * FS                              # interacting-residue circle radius (grows with font)
     RAD_REST = 35.0 * FS                         # other pocket residues: slightly smaller circles
     def rescol(rn):
@@ -529,8 +551,10 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         return base if w <= lim else max(6.0, base * lim / w)
 
     for sp in spots:
-        sp["label"] = _res_label(sp["rn"], sp["num"], sp["ch"])
-        sp["tfs"] = label_fs(sp["label"], 15.0 * FS if sp["kind"] == "inter" else 13.5 * FS, sp["lr"])
+        sp["label"] = _res_label(sp["rn"], sp["num"], sp["ch"])  # canonical id, format-independent
+        sp["display_label"] = _res_label(sp["rn"], sp["num"], sp["ch"], LABEL_FMT)
+        sp["tfs"] = label_fs(sp["display_label"],
+                             (15.0 if sp["kind"] == "inter" else 13.5) * FS * LABEL_FS, sp["lr"])
         _w = 0.62 * sp["tfs"] * max(1, len(sp["label"])); _h = 1.15 * sp["tfs"]
         sp["rl"] = max(sp["lr"], math.hypot(_w / 2.0, _h / 2.0))
 
@@ -554,7 +578,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         if s["kind"] != "inter": continue
         cx, cy = s["x"], s["y"]; ch, rs, its, best0 = s["ch"], s["rs"], s["its"], s["best"]
         kinds = sorted({i["type"] for i in its}, key=lambda t: list(COLORS).index(t))
-        rn = s["rn"]; label = s["label"]; _lfs = s["tfs"]
+        rn = s["rn"]; label = s["label"]; _lfs = s["tfs"]; display_label = s["display_label"]
         for ki, kind in enumerate(kinds):
             ii = [i for i in its if i["type"] == kind]; best = min(ii, key=lambda i: i["dist"])
             p = px[best["lig_atom"]]
@@ -595,14 +619,14 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         fill = COL[next(k for k in _prio if k in kinds)] if INTERCOL else rescol(rn)
         body.append(f'<circle data-residue="{label}" data-layout="projected" data-colour-mode="{"interaction" if INTERCOL else "residue-type"}" data-fill="{fill}" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{fill}" stroke="{PAL["circle_border"]}" stroke-width="1.6"/>')
         body.append(f'<circle cx="{cx:.1f}" cy="{cy-s["lr"]+11:.1f}" r="5" fill="{COL[kinds[0]]}"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+9+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="700" text-anchor="middle" fill="{_contrast_text(fill)}" font-family="Arial">{label}</text>')
+        body.append(f'<text data-circle-label="{display_label}" data-label-format="{LABEL_FMT}" x="{cx:.1f}" y="{cy+9+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="{800 if LABEL_BOLD else 400}" text-anchor="middle" fill="{label_fill(fill)}" font-family="Arial">{display_label}</text>')
     # ---- the rest of the pocket: same geometry-driven placement, drawn smaller and dashed
     for s in spots:
         if s["kind"] != "rest" or not SHOW_REST: continue
         cx, cy = s["x"], s["y"]
-        rl = s["label"]; rfs = s["tfs"]
+        rl = s["label"]; rfs = s["tfs"]; display_label = s["display_label"]
         body.append(f'<circle data-residue="{rl}" data-layout="projected" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.82" stroke="{PAL["circle_border"]}" stroke-opacity="0.8" stroke-width="1.2" stroke-dasharray="5,4"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{_contrast_text(rescol(s["rn"]))}" font-family="Arial" font-weight="600">{rl}</text>')
+        body.append(f'<text data-circle-label="{display_label}" data-label-format="{LABEL_FMT}" x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{label_fill(rescol(s["rn"]))}" font-family="Arial" font-weight="{700 if LABEL_BOLD else 400}">{display_label}</text>')
     # ---- title and legend panel
     _panel = "#101f38" if DARK_BG else "#eef3f7"
     _pline = PAL["circle_border"]
