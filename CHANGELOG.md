@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.4.0 (Muse edition)
+- 3D ligand visibility fixed at the root: turning the pocket surface or its
+  cut off now removes the clipping slab entirely (it previously clipped the
+  front half of the ligand), changing cut depth or using the cut wheel never
+  switches the surface back on, and ligand framing is consistent with or
+  without the surface.
+- 2D customisation: residue-circle size slider widened to 50-220%, plus
+  interaction-line thickness and distance-label colour, weight and size.
+  Saved with settings and reflected in SVG/PNG export.
+- Bioavailability radar customisation: fill/line/grid/optimal-zone/text/
+  background colours, opacities, line thickness, text size and weight, image
+  size and optional values, saved with settings, with per-compound SVG/PNG
+  radar export.
+- Pose buttons no longer lose their top border on hover inside the scrolling
+  pose bar.
+- Report and Interactions table default to the best pose and follow pose
+  navigation while open, with the compound and pose in their titles and in
+  the downloaded report.
+
 ## 2.3.0 (Muse edition)
 - Updates are manual only: nothing is checked when the app opens. Use
   Settings > Check for updates, then Install update now after confirmation.

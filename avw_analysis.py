@@ -565,11 +565,20 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     LABEL_BOLD = o.get("labelbold", "on") != "off"
     LABEL_FMT = o.get("labelformat") if o.get("labelformat") in ("title", "upper", "one") else "title"
     LABEL_CUSTOM = _hex_color(o.get("labelcolorvalue"), "#12233f") if o.get("labelcolormode") == "custom" else None
+    try: CIRCLE_FS = max(0.5, min(2.2, float(o.get("circlesize") or 1.0)))
+    except Exception: CIRCLE_FS = 1.0
+    try: LINE_W = max(0.5, min(6.0, float(o.get("linewidth") or 2.0)))
+    except Exception: LINE_W = 2.0
+    try: DIST_FS = max(0.6, min(2.0, float(o.get("distfont") or 1.0)))
+    except Exception: DIST_FS = 1.0
+    try: DIST_W = max(300, min(900, int(float(o.get("distweight") or 600))))
+    except Exception: DIST_W = 600
+    DIST_CUSTOM = _hex_color(o.get("distcolorvalue"), "#12233f") if o.get("distcolormode") == "custom" else None
     def label_fill(circle_fill):
         return LABEL_CUSTOM or _contrast_text(circle_fill)
     JOURNAL = o.get("style") != "classic"
-    RAD = (28.0 if JOURNAL else 40.0) * FS       # journal: small residue circles like a paper panel
-    RAD_REST = (25.0 if JOURNAL else 35.0) * FS
+    RAD = (28.0 if JOURNAL else 40.0) * FS * CIRCLE_FS       # journal: small residue circles like a paper panel
+    RAD_REST = (25.0 if JOURNAL else 35.0) * FS * CIRCLE_FS
     def rescol(rn):
         if MONO: return PAL["circle_pocket"]
         if rn in HYDROPHOBIC: return PAL["circle_hydrophobic"]
@@ -738,9 +747,9 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
             ox, oy = -uy * off, ux * off
             ex, ey = cx - ux * s["lr"] + ox, cy - uy * s["lr"] + oy        # stop at the circle edge
             dash = (' stroke-dasharray="6,4"' if kind == "hbond" else ' stroke-dasharray="2,4"' if kind == "hydrophobic" else ' stroke-dasharray="8,4"' if kind == "ionic" else ' stroke-dasharray="4,4"') if JOURNAL else (' stroke-dasharray="7,5"' if kind in ("hbond", "pi") else ' stroke-dasharray="2,4"' if kind == "hydrophobic" else "")
-            body.append(f'<line data-interaction-line="{kind}" x1="{sx+ox:.1f}" y1="{sy+oy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{COL[kind]}" stroke-width="{2.0 if JOURNAL else 2.3}" stroke-linecap="round"{dash} opacity="0.92"/>')
+            body.append(f'<line data-interaction-line="{kind}" x1="{sx+ox:.1f}" y1="{sy+oy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{COL[kind]}" stroke-width="{LINE_W:.2f}" stroke-linecap="round"{dash} opacity="0.92"/>')
             if SHOW_DIST:
-                dtxt = f'{best["dist"]:.1f} A'; dfs = 13 * FS
+                dtxt = f'{best["dist"]:.1f} A'; dfs = 13 * FS * DIST_FS
                 dw = 0.62 * dfs * len(dtxt); dh = 1.15 * dfs
                 pos = None
                 # Search along the leader line and to either side of it. A pill must clear
@@ -762,7 +771,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                     mx, my = pos
                     _pw = dw + 14.0; _ph = dh + 7.0
                     body.append(f'<rect x="{mx-_pw/2:.1f}" y="{my-3-_ph/2:.1f}" width="{_pw:.1f}" height="{_ph:.1f}" rx="{_ph/2:.1f}" fill="{BG}" stroke="{COL[kind]}" stroke-width="1.1" opacity="0.96"/>')
-                    body.append(f'<text x="{mx:.1f}" y="{my-3+0.36*dfs:.1f}" font-size="{dfs:.1f}" font-weight="600" fill="{COL[kind]}" text-anchor="middle" font-family="Arial">{dtxt}</text>')
+                    body.append(f'<text data-distance-label="1" x="{mx:.1f}" y="{my-3+0.36*dfs:.1f}" font-size="{dfs:.1f}" font-weight="{DIST_W}" fill="{DIST_CUSTOM or COL[kind]}" text-anchor="middle" font-family="Arial">{dtxt}</text>')
         _prio = ("ionic", "hbond", "pi", "hydrophobic")  # strongest interaction colours the circle
         fill = COL[next(k for k in _prio if k in kinds)] if INTERCOL else rescol(rn)
         body.append(f'<circle data-residue="{label}" data-layout="projected" data-style="{"journal" if JOURNAL else "classic"}" data-colour-mode="{"interaction" if INTERCOL else "residue-type"}" data-fill="{fill}" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{fill}" stroke="{PAL["circle_border"]}" stroke-width="{1.1 if JOURNAL else 1.6}"/>')

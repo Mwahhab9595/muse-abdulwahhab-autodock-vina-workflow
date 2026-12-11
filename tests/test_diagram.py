@@ -324,3 +324,36 @@ def test_weird_ring_diagrams_keep_circles_off_ligand_and_aromatic_honest():
         # Dashed aromatic polygons only for genuinely aromatic rings: a flat enol
         # ring must not be dressed up as aromatic.
         assert svg.count('data-aromatic-ring="1"') == arom, name
+
+
+def test_circle_line_distance_customisation_and_gui_regressions():
+    import re
+    svg, _ = _ben_diagram({"distlabels": "on", "circlesize": 2.2, "linewidth": 5.5,
+                           "distfont": 1.8, "distweight": 900,
+                           "distcolormode": "custom", "distcolorvalue": "#123456"})
+    ET.fromstring(svg)
+    assert 'r="61.6"' in svg
+    assert 'stroke-width="5.50"' in svg
+    assert re.search(r'data-distance-label="1"[^>]*font-size="23\.4" font-weight="900" fill="#123456"', svg)
+    _assert_no_circle_over_ligand(svg)
+    import vina_gui as G
+    out = G.clean_diagram({"circlesize": 99, "linewidth": 99, "distfont": 99,
+                           "distweight": 99, "distcolormode": "custom",
+                           "distcolorvalue": "#ABC"})
+    assert (out["circlesize"], out["linewidth"], out["distfont"], out["distweight"]) == (2.2, 6.0, 2.0, 300)
+    assert out["distcolorvalue"] == "#aabbcc"
+    radar = G.clean_radar({"fill": "#ABC", "size": 999, "showvalues": "on", "fontweight": 999})
+    assert radar["fill"] == "#aabbcc" and radar["size"] == 420 and radar["fontweight"] == 900
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    html = open(os.path.join(here, "gui", "index.html"), encoding="utf-8").read()
+    # 3D: no clipping when surface/cut is off, and cut controls never force surface on.
+    assert "setSlab(-1000,1000)" in html and "setSlab(0,1000)" not in html
+    assert "$('surf').checked=true" not in html and "$('cut').checked=true" not in html
+    # Pose pill hover cannot clip its top border inside the scrolling pill bar.
+    assert "#poselist .pill:hover{transform:none" in html
+    # Report/Table follow the selected pose and say so in their titles.
+    assert "showTable(false)" in html and "showReport(false)" in html
+    assert "Interactions table - " in html and "Report - " in html
+    for token in ('data-d2="circlesize"', 'data-d2="linewidth"', 'data-d2="distfont"',
+                  'data-d2="distweight"', 'data-radar="fill"', 'Save radar SVG'):
+        assert token in html

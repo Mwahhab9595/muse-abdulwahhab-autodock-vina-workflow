@@ -36,15 +36,44 @@ DIAGRAM_COLOR_KEYS = ("col_bg", "col_circle_hydrophobic", "col_circle_polar", "c
                       "col_circle_negative", "col_circle_pocket", "col_circle_border",
                       "col_hbond", "col_hydrophobic", "col_ionic", "col_pi")
 DIAGRAM_DEFAULTS = {"style": "journal", "preset": "journal", "rescolor": "inter", "bg": "light", "font": 1.0, "rest": "on", "distlabels": "off",
-                    "labelfont": 1.0, "labelbold": "on", "labelformat": "upper",
+                    "labelfont": 1.0, "labelbold": "on", "labelformat": "upper", "circlesize": 1.0,
+                    "linewidth": 2.0, "distfont": 1.0, "distweight": 600,
+                    "distcolormode": "auto", "distcolorvalue": "#12233f",
                     "labelcolormode": "auto", "labelcolorvalue": "#12233f",
                     "col_bg": "#ffffff", "col_circle_hydrophobic": "#a9df9b", "col_circle_polar": "#f4a9c8",
                     "col_circle_positive": "#b678e8", "col_circle_negative": "#f28bbd",
                     "col_circle_pocket": "#b7e6a8", "col_circle_border": "#7ab648",
                     "col_hbond": "#35d435", "col_hydrophobic": "#a9df9b", "col_ionic": "#b678e8", "col_pi": "#f28bbd"}
+RADAR_DEFAULTS = {"fill": "#2a9db8", "fillopacity": 20, "line": "#2a9db8", "linewidth": 2.0,
+                  "grid": "#64748b", "optimal": "#34d399", "optimalopacity": 10,
+                  "text": "#dbe4ff", "fontsize": 8.5, "fontweight": 600, "size": 220,
+                  "showvalues": "off", "bg": "#101a35"}
+def clean_radar(v):
+    if not isinstance(v, dict): raise ValueError("Radar settings must be named values")
+    out=dict(RADAR_DEFAULTS)
+    for k,val in v.items():
+        if k not in RADAR_DEFAULTS: continue
+        if k in ("fill","line","grid","optimal","text","bg"):
+            x=str(val).strip().lower()
+            if re.fullmatch(r"#[0-9a-f]{6}",x): out[k]=x
+            elif re.fullmatch(r"#[0-9a-f]{3}",x): out[k]="#"+''.join(c*2 for c in x[1:])
+        elif k=="showvalues": out[k]="on" if str(val)=="on" else "off"
+        elif k in ("fillopacity","optimalopacity"):
+            try: out[k]=max(0,min(100,int(float(val))))
+            except Exception: pass
+        elif k=="fontweight":
+            try: out[k]=max(300,min(900,int(float(val))))
+            except Exception: pass
+        elif k=="size":
+            try: out[k]=max(160,min(420,int(float(val))))
+            except Exception: pass
+        else:
+            try: out[k]=max(0.5,min(6.0,float(val))) if k=="linewidth" else max(6.0,min(20.0,float(val)))
+            except Exception: pass
+    return out
 DEFAULTS = {"exhaustiveness": 8, "num_poses": 10, "seed": 42, "cpu": 0, "scoring": "vina", "energy_range": 3.0,
             "min_rmsd": 1.0, "padding": 5.0, "min_box": 20.0, "max_box": 40.0, "rmsd_cutoff": 2.0, "ph": 7.4,
-            "vina_path": "", "keep_waters": 0, "keep_metals": 0, "ligand_ph": 0, "enumerate_tautomers": 0, "enumerate_stereoisomers": 0, "theme": "dark", "display": dict(DISPLAY_DEFAULTS), "diagram": dict(DIAGRAM_DEFAULTS)}
+            "vina_path": "", "keep_waters": 0, "keep_metals": 0, "ligand_ph": 0, "enumerate_tautomers": 0, "enumerate_stereoisomers": 0, "theme": "dark", "display": dict(DISPLAY_DEFAULTS), "diagram": dict(DIAGRAM_DEFAULTS), "radar": dict(RADAR_DEFAULTS)}
 LIMITS = {"exhaustiveness": (1, 128), "num_poses": (1, 20), "seed": (0, 2**31 - 1), "cpu": (0, 256),
           "energy_range": (0.5, 10), "min_rmsd": (0, 5), "padding": (0, 15), "min_box": (10, 60),
           "max_box": (20, 60), "rmsd_cutoff": (0.5, 5), "ph": (4, 10), "keep_waters": (0, 1), "keep_metals": (0, 1), "ligand_ph": (0, 10), "enumerate_tautomers": (0, 1), "enumerate_stereoisomers": (0, 1)}
@@ -71,6 +100,28 @@ def clean_diagram(v):
         if k == "labelfont":
             try: out[k] = max(0.6, min(1.8, float(val)))
             except (TypeError, ValueError): pass
+            continue
+        if k == "circlesize":
+            try: out[k] = max(0.5, min(2.2, float(val)))
+            except (TypeError, ValueError): pass
+            continue
+        if k == "linewidth":
+            try: out[k] = max(0.5, min(6.0, float(val)))
+            except (TypeError, ValueError): pass
+            continue
+        if k == "distfont":
+            try: out[k] = max(0.6, min(2.0, float(val)))
+            except (TypeError, ValueError): pass
+            continue
+        if k == "distweight":
+            try: out[k] = max(300, min(900, int(float(val))))
+            except (TypeError, ValueError): pass
+            continue
+        if k == "distcolormode": out[k] = "custom" if str(val) == "custom" else "auto"; continue
+        if k == "distcolorvalue":
+            s = str(val).strip().lower()
+            if re.fullmatch(r"#[0-9a-f]{6}", s): out[k] = s
+            elif re.fullmatch(r"#[0-9a-f]{3}", s): out[k] = "#" + "".join(c * 2 for c in s[1:])
             continue
         if k == "labelbold": out[k] = "off" if str(val) == "off" else "on"; continue
         if k == "labelformat":
@@ -137,6 +188,8 @@ def load_settings():
     except Exception: s["display"] = dict(DISPLAY_DEFAULTS)
     try: s["diagram"] = clean_diagram(s.get("diagram") or {})
     except Exception: s["diagram"] = dict(DIAGRAM_DEFAULTS)
+    try: s["radar"] = clean_radar(s.get("radar") or {})
+    except Exception: s["radar"] = dict(RADAR_DEFAULTS)
     # 1.7.0: the pocket surface used to be opaque, which buried the ligand. Once, move an older
     # settings file to the new see-through defaults so upgrading actually shows the whole ligand.
     try: ver = float(s.get("settings_version") or 0)
@@ -171,6 +224,8 @@ def save_settings(p):
             s[k] = clean_display(v); continue
         if k == "diagram":
             s[k] = clean_diagram(v); continue
+        if k == "radar":
+            s[k] = clean_radar(v); continue
         if k == "theme":
             t = str(v).strip().lower()
             if t not in THEMES: raise ValueError("The theme must be dark or light")
@@ -631,7 +686,8 @@ def results(jid):
 
 _DIAG_CACHE = {}
 _GEOM_KEYS = ("style", "preset", "bg", "font", "rest", "distlabels", "rescolor", "labelfont", "labelbold",
-              "labelformat", "labelcolormode", "labelcolorvalue") + DIAGRAM_COLOR_KEYS
+              "labelformat", "labelcolormode", "labelcolorvalue", "circlesize", "linewidth",
+              "distfont", "distweight", "distcolormode", "distcolorvalue") + DIAGRAM_COLOR_KEYS
 
 
 def diagram(jid, comp, pose, opts=None):
@@ -666,14 +722,15 @@ def diagram(jid, comp, pose, opts=None):
     while len(_DIAG_CACHE) > 12: _DIAG_CACHE.pop(next(iter(_DIAG_CACHE)))
     return {"svg": svg, "interactions": inter}
 
-def interactions_table(jid):
-    """Interaction rows for every compound in a run (best pose per compound), sorted by
-    compound, then bond type, then residue number. Used by the Results > Table view."""
+def interactions_table(jid, compound=None, pose=None):
+    """Interaction rows. Default: best pose per compound. With compound+pose:
+    only that selected pose, so the Table follows pose navigation."""
     from rdkit import Chem
     import avw_analysis as A
     j = JOBS.get(jid)
     if not j: return None
-    if jid in INT_CACHE: return INT_CACHE[jid]
+    cache_key=(jid,compound,pose)
+    if cache_key in INT_CACHE: return INT_CACHE[cache_key]
     store = json.loads(rd(j, "poses.json") or "{}")
     ranked = list(csv.DictReader(io.StringIO(rd(j, "ranked.csv") or "")))
     prot = [l for l in (rd(j, "receptor_used.pdb") or "").splitlines() if l.startswith("ATOM")]
@@ -683,15 +740,16 @@ def interactions_table(jid):
         except Exception: pass
     order = {k: i for i, k in enumerate(A.COLORS)}
     rows = []
-    for comp in sorted(store):
+    for comp in ([compound] if compound in store else sorted(store)):
         poses = store[comp]
         if not poses: continue
-        pose = chosen.get(comp, poses[0]["pose"])
-        ent = next((x for x in poses if x["pose"] == pose), poses[0])
+        this_pose = int(pose) if (compound and pose) else chosen.get(comp, poses[0]["pose"])
+        ent = next((x for x in poses if x["pose"] == this_pose), poses[0])
+        this_pose = ent["pose"]
         mol = Chem.MolFromMolBlock(ent.get("mol") or "")
         if mol is None: continue
         for it in A.detect_interactions(mol, prot):
-            rows.append({"compound": comp, "pose": pose, "residue": it["res"], "resname": it["resname"],
+            rows.append({"compound": comp, "pose": this_pose, "residue": it["res"], "resname": it["resname"],
                          "chain": (it["chain"] or "").strip(), "type": it["type"],
                          "type_label": A.LABELS.get(it["type"], it["type"]),
                          "distance": it["dist"], "ligand_atom": it["lig_atom"]})
@@ -699,10 +757,39 @@ def interactions_table(jid):
         d = re.sub(r"\D", "", x["residue"])
         return int(d) if d else 0
     rows.sort(key=lambda x: (x["compound"], order.get(x["type"], 99), resnum(x)))
-    out = {"rows": rows, "count": len(rows), "compounds": sorted(store),
+    out = {"rows": rows, "count": len(rows), "compounds": [compound] if compound in store else sorted(store),
+           "selected_compound": compound, "selected_pose": int(pose) if pose else None,
            "legend": [{"type": k, "label": v, "color": A.COLORS[k]} for k, v in A.LABELS.items()]}
-    INT_CACHE[jid] = out
+    INT_CACHE[cache_key] = out
     return out
+
+def pose_report(jid, compound=None, pose=None):
+    """Run report, headed by the selected pose's own data. Default is the
+    ranked best pose of the first ranked compound."""
+    base = rd(JOBS[jid], "report.md") or "No report for this run."
+    store = json.loads(rd(JOBS[jid], "poses.json") or "{}")
+    ranked = list(csv.DictReader(io.StringIO(rd(JOBS[jid], "ranked.csv") or "")))
+    if not compound and ranked:
+        compound = ranked[0].get("compound")
+        try: pose = int(float(ranked[0].get("pose") or 1))
+        except Exception: pose = 1
+    if compound not in store: return base
+    poses = store[compound]
+    ent = next((x for x in poses if x["pose"] == int(pose or 1)), poses[0] if poses else None)
+    if not ent: return base
+    t = interactions_table(jid, compound, ent["pose"])
+    lines = [f"# Selected pose report: {compound}, pose {ent['pose']}", "",
+             f"- Vina score: **{ent['vina']:.2f} kcal/mol**",
+             f"- Composite: {ent.get('score', '-')}",
+             f"- Polar contacts: {ent.get('polar_contacts', '-')}",
+             f"- Clashes: {ent.get('clashes', '-')}", "",
+             f"## Interactions for {compound}, pose {ent['pose']}", "",
+             "| Residue | Chain | Bond type | Distance (A) | Ligand atom |",
+             "|---|---|---|---|---|"]
+    for r in t["rows"]:
+        lines.append(f"| {r['residue']} | {r['chain'] or '-'} | {r['type_label']} | {r['distance']:.2f} | {r['ligand_atom']} |")
+    if not t["rows"]: lines.append("| - | - | No interactions detected | - | - |")
+    return "\n".join(lines) + "\n\n---\n\n" + base
 
 def make_zip(jid):
     j = JOBS[jid]; buf = io.BytesIO()
@@ -782,10 +869,12 @@ class H(BaseHTTPRequestHandler):
                 d2 = {k[2:]: v[0] for k, v in q.items() if k.startswith("d_")}      # d_bg, d_font, d_col_hbond ...
                 return self._send(200, diagram(jid, (q.get("compound") or [""])[0], int((q.get("pose") or ["1"])[0]), d2))
             if u.path == "/api/interactions" and jid in JOBS:
-                t = interactions_table(jid)
+                t = interactions_table(jid, (q.get("compound") or [None])[0],
+                                       int((q.get("pose") or [0])[0]) or None)
                 return self._send(200 if t else 404, t or {"error": "not found"})
             if u.path == "/api/report" and jid in JOBS:
-                return self._send(200, rd(JOBS[jid], "report.md") or "", "text/plain; charset=utf-8")
+                return self._send(200, pose_report(jid, (q.get("compound") or [None])[0],
+                                       int((q.get("pose") or [0])[0]) or None), "text/plain; charset=utf-8")
             if u.path in ("/icon.png", "/favicon.ico"):
                 f = os.path.join(HERE, "assets", "icon.png")
                 if os.path.isfile(f): return self._send(200, open(f, "rb").read(), "image/png")
