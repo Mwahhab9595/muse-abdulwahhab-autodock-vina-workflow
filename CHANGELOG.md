@@ -10,6 +10,12 @@
   colour/text choice remain available in settings.
 - The 2D panel is now exactly the same width and height as the 3D panel,
   side by side; on small screens the two stack at equal size without overlap.
+- Weird ring systems draw correctly: the ligand depiction is chosen between
+  CoordGen and RDKit (with adamantane/cubane cage templates) by a quality score
+  for stretched bonds, crossings and atom clashes, so cages, bridged, spiro,
+  macrocyclic, fused and large ligands keep near-equal bond lengths instead of
+  flattening into ladders. A flat non-aromatic ring no longer gets the dashed
+  aromatic polygon when real bond orders are known.
 
 ## 2.0.0
 - mmCIF input, multi-model selection, keep waters/metals/cofactors options.

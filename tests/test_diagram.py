@@ -258,3 +258,69 @@ def test_2d_panel_same_size_as_3d_panel():
     assert ".results-grid .viewer,.results-grid .svgbox{width:100%;height:560px" in html
     assert "@media(max-width:1100px){.results-grid{grid-template-columns:minmax(0,1fr)}" in html
     assert 'value="journal">Journal panel (one compound)' in html
+
+
+_WEIRD_RINGS = [
+    ("adamantane", "C1C2CC3CC1CC(C2)C3", 0),
+    ("memantine", "CC12CC3CC(C)(C1)CC(N)(C3)C2", 0),
+    ("cubane", "C12C3C4C1C5C4C3C25", 0),
+    ("bridged norbornane", "O=C(O)C1CC2CCC1C2", 0),
+    ("spiro", "O=C(O)C1CCC2(C1)CCCCC2", 0),
+    ("macrocycle", "O=C1CCCCCCCCCCCCCCO1", 0),
+    ("fused cholesterol", "CC(C)CCCC(C)C1CCC2C3CC=C4CC(O)CCC4(C)C3CCC12C", 0),
+    ("fused aromatic", "CN(C)C1C(O)=C(C(N)=O)C(O)C2(O)C1C(O)C1C(O)=C(O)c3c(O)cccc3C1C2=O", 1),
+    ("large paclitaxel",
+     "CC1=C2C(C(=O)C3(C(CC4C(C3C(C(C2(C)C)(CC1OC(=O)C(C(C5=CC=CC=C5)"
+     "NC(=O)C6=CC=CC=C6)O)O)OC(=O)C7=CC=CC=C7)(CO4)OC(=O)C)O)C)OC(=O)C", 3),
+]
+
+
+def _embedded(smi):
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+    mol = Chem.AddHs(Chem.MolFromSmiles(smi))
+    assert AllChem.EmbedMolecule(mol, randomSeed=42) == 0
+    return Chem.RemoveHs(mol)
+
+
+def test_weird_ring_depictions_are_not_distorted():
+    # Cage systems used to draw with bonds stretched 2-3x (cubane as a ladder of
+    # squares, adamantane flattened). The chosen depiction must keep bond lengths
+    # near-equal for every weird ring system.
+    import math
+    for name, smi, _arom in _WEIRD_RINGS:
+        m2 = A._depiction_2d(_embedded(smi))
+        conf = m2.GetConformer()
+        xy = [(conf.GetAtomPosition(i).x, conf.GetAtomPosition(i).y)
+              for i in range(m2.GetNumAtoms())]
+        bl = [math.hypot(xy[b.GetBeginAtomIdx()][0] - xy[b.GetEndAtomIdx()][0],
+                         xy[b.GetBeginAtomIdx()][1] - xy[b.GetEndAtomIdx()][1])
+              for b in m2.GetBonds()]
+        assert max(bl) / min(bl) < 1.7, (name, min(bl), max(bl))
+
+
+def test_weird_ring_diagrams_keep_circles_off_ligand_and_aromatic_honest():
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    lines = open(os.path.join(here, "examples", "3PTB.pdb")).read().splitlines()
+    prot = [l for l in lines if l.startswith("ATOM")]
+    ben = [l for l in lines if l.startswith("HETATM") and l[17:20] == "BEN"]
+    centre = [sum(float(l[a:b]) for l in ben) / len(ben)
+              for a, b in ((30, 38), (38, 46), (46, 54))]
+    from rdkit import Chem
+    for name, smi, arom in _WEIRD_RINGS:
+        mol = _embedded(smi)
+        pos = mol.GetConformer().GetPositions()
+        shift = [centre[k] - float(pos[:, k].mean()) for k in range(3)]
+        conf = mol.GetConformer()
+        for i in range(mol.GetNumAtoms()):
+            p = conf.GetAtomPosition(i)
+            conf.SetAtomPosition(i, Chem.rdGeometry.Point3D(
+                p.x + shift[0], p.y + shift[1], p.z + shift[2]))
+        svg, _inter = A.diagram_svg(mol, prot, name,
+                                    {"rescolor": "inter", "distlabels": "off",
+                                     "labelformat": "upper"})
+        ET.fromstring(svg)
+        _assert_no_circle_over_ligand(svg)
+        # Dashed aromatic polygons only for genuinely aromatic rings: a flat enol
+        # ring must not be dressed up as aromatic.
+        assert svg.count('data-aromatic-ring="1"') == arom, name

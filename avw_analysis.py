@@ -420,6 +420,122 @@ def _uniform_ligand_scale(bbox_w, bbox_h, median_bond_px, target_bond_px=54.0,
     return min(float(target_bond_px) / bond, float(max_w) / bw, float(max_h) / bh)
 
 
+# Cage ring systems (adamantane, cubane) are drawn badly by both stock depiction
+# engines: bonds stretched to 2-3x their neighbours and the cage flattened into a
+# ladder of squares. These templates give RDKit's depictor a sane cage layout to
+# start from, so substituted cages (amantadine, memantine, cubane derivatives)
+# keep the cage shape with near-equal bond lengths.
+_CAGE_TEMPLATES = (
+    "C1C2CC3CC1CC(C2)C3 |(0.285,-2.161,0;-1.058,-1.496,0;-1.696,-0.152,0;"
+    "-0.543,0.989,0;0.792,0.332,0;1.441,-1.018,0;1.661,0.326,0;0.311,0.991,0;"
+    "-0.856,-0.156,0;-0.337,2.345,0)|",
+    "C12C3C4C1C5C4C3C25 |(0.179,1.174,0;-0.567,-0.127,0;0.731,-0.874,0;"
+    "1.479,0.425,0;0.576,0.126,0;-0.181,-1.168,0;-1.487,-0.426,0;-0.731,0.870,0)|",
+)
+_cage_templates_loaded = False
+
+
+def _load_cage_templates(rdDepictor):
+    global _cage_templates_loaded
+    if _cage_templates_loaded:
+        return
+    import os, tempfile
+    fd, path = tempfile.mkstemp(suffix=".cxsmiles", prefix="avw_ring_templates_")
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write("\n".join(_CAGE_TEMPLATES) + "\n")
+        rdDepictor.AddRingSystemTemplates(path)
+        _cage_templates_loaded = True
+    finally:
+        try: os.unlink(path)
+        except OSError: pass
+
+
+def _depiction_quality(m2):
+    """Penalty score for a 2D depiction (lower is better): stretched bonds, bond
+    crossings and atoms drawn on top of each other are what make a ligand drawing
+    unreadable, especially for cage, bridged and macrocyclic systems."""
+    if m2.GetNumConformers() == 0 or m2.GetNumAtoms() == 0:
+        return 1e9
+    conf = m2.GetConformer()
+    xy = np.array([[conf.GetAtomPosition(i).x, conf.GetAtomPosition(i).y]
+                   for i in range(m2.GetNumAtoms())], float)
+    bonds = [(b.GetBeginAtomIdx(), b.GetEndAtomIdx()) for b in m2.GetBonds()]
+    if not bonds:
+        return 0.0
+    bl = np.array([math.hypot(*(xy[a] - xy[b])) for a, b in bonds])
+    if bl.min() <= 1e-9:
+        return 1e9
+    ratio = float(bl.max() / bl.min())
+    bonded = {(min(a, b), max(a, b)) for a, b in bonds}
+    mind = min((math.hypot(*(xy[i] - xy[j]))
+                for i in range(len(xy)) for j in range(i + 1, len(xy))
+                if (i, j) not in bonded), default=float(np.median(bl)))
+    min_ratio = mind / float(np.median(bl))
+
+    def _cross(p1, p2, p3, p4):
+        def orient(a, b, c):
+            v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            return 0 if abs(v) < 1e-9 else (1 if v > 0 else -1)
+        return (orient(p1, p2, p3) != orient(p1, p2, p4)
+                and orient(p3, p4, p1) != orient(p3, p4, p2))
+
+    crossings = sum(1 for i, (a, b) in enumerate(bonds) for c, d in bonds[i + 1:]
+                    if len({a, b, c, d}) == 4 and _cross(xy[a], xy[b], xy[c], xy[d]))
+    return (1.5 * crossings + 2.0 * max(0.0, ratio - 1.25)
+            + 3.0 * max(0.0, 0.65 - min_ratio))
+
+
+def _depiction_2d(mol):
+    """Best 2D depiction of the ligand from the available engines.
+
+    CoordGen handles most complex ring systems (cages, macrocycles, large
+    ligands) far better than RDKit's depictor, but occasionally crosses bonds
+    where RDKit does not; RDKit with cage ring templates wins for substituted
+    adamantane/cubane. Both are generated and the cleaner drawing (see
+    _depiction_quality) is used, so no single engine's failure mode reaches
+    the diagram."""
+    from rdkit import Chem
+    from rdkit.Chem import AllChem, rdDepictor
+    candidates = []
+    # RDKit first: on a quality tie its familiar depiction wins (a round macrocycle,
+    # the approved benzamidine panel); CoordGen only takes over when it is clearly
+    # cleaner, as it is for cages and large ligands.
+    for order, mode in enumerate(("rdkit", "coordgen")):
+        m2 = Chem.Mol(mol)
+        m2.RemoveAllConformers()
+        prev = None
+        try:
+            prev = rdDepictor.GetPreferCoordGen()
+            if mode == "coordgen":
+                if not rdDepictor.IsCoordGenSupportAvailable():
+                    continue
+                rdDepictor.SetPreferCoordGen(True)
+                rdDepictor.Compute2DCoords(m2, useRingTemplates=True)
+            else:
+                _load_cage_templates(rdDepictor)
+                rdDepictor.SetPreferCoordGen(False)
+                rdDepictor.Compute2DCoords(m2, useRingTemplates=True, forceRDKit=True)
+        except Exception:
+            try:
+                m2.RemoveAllConformers()
+                AllChem.Compute2DCoords(m2)
+            except Exception:
+                continue
+        finally:
+            if prev is not None:
+                try: rdDepictor.SetPreferCoordGen(prev)
+                except Exception: pass
+        candidates.append((_depiction_quality(m2), order, m2))
+    if not candidates:  # pragma: no cover - both engines failing is not expected
+        m2 = Chem.Mol(mol)
+        m2.RemoveAllConformers()
+        AllChem.Compute2DCoords(m2)
+        return m2
+    candidates.sort(key=lambda t: (t[0], t[1]))
+    return candidates[0][2]
+
+
 def diagram_svg(mol, prot_lines, title="", opts=None):
     """2D interaction diagram.
 
@@ -462,7 +578,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         return PAL["circle_polar"]
     inter = detect_interactions(mol, prot_lines)
     pocket = pocket_residues(mol, prot_lines, 5.5)
-    m2 = Chem.Mol(mol); m2.RemoveAllConformers(); AllChem.Compute2DCoords(m2)
+    m2 = _depiction_2d(mol)
     W, H = 1100, 860
     # the title at the top and the legend at the bottom are part of the picture, so no label may be
     # placed where they are: the usable area starts below the title and stops above the legend
@@ -570,9 +686,14 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
 
     body = []
     if JOURNAL:
+        # Bond orders are only unknown when every bond arrived single (a PDB pose).
+        # If the molecule carries real bond orders, trust them: a flat enol ring in
+        # a tetracycline-like system is not aromatic and must not get the dashed
+        # aromatic polygon.
+        _orders_known = any(b.GetBondTypeAsDouble() > 1.0 for b in m2.GetBonds())
         for ring in m2.GetRingInfo().AtomRings():
             _arom = all(m2.GetAtomWithIdx(k).GetIsAromatic() for k in ring)
-            if not _arom and len(ring) in (5, 6):
+            if not _arom and not _orders_known and len(ring) in (5, 6):
                 # PDB poses carry no bond orders, so an aromatic ring arrives as all-single
                 # bonds. A flat 5/6 ring of C/N/O/S atoms in the 3D pose is the honest
                 # signal (a saturated chair ring is not flat).
