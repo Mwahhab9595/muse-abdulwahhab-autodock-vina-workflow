@@ -779,7 +779,9 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
         cx, cy = s["x"], s["y"]
         rl = s["label"]; rfs = s["tfs"]; display_label = s["display_label"]
         _rfill = PAL["circle_pocket"] if JOURNAL else rescol(s["rn"])
-        body.append(f'<circle data-residue="{rl}" data-layout="projected" data-style="{"journal" if JOURNAL else "classic"}" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{_rfill}" fill-opacity="0.9" stroke="{PAL["circle_border"]}" stroke-opacity="0.55" stroke-width="1.0"{" stroke-dasharray=\"5,4\"" if not JOURNAL else ""}/>')
+        _style = "journal" if JOURNAL else "classic"
+        _dash = "" if JOURNAL else ' stroke-dasharray="5,4"'
+        body.append(f'<circle data-residue="{rl}" data-layout="projected" data-style="{_style}" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{_rfill}" fill-opacity="0.9" stroke="{PAL["circle_border"]}" stroke-opacity="0.55" stroke-width="1.0"{_dash}/>')
         if JOURNAL:
             _w = 700 if LABEL_BOLD else 400
             body.append(f'<text data-circle-label="{display_label}" data-label-format="{LABEL_FMT}" data-circle-line="1" x="{cx:.1f}" y="{cy-2:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{label_fill(_rfill)}" font-family="Arial" font-weight="{_w}">{s["line1"]}</text>')
