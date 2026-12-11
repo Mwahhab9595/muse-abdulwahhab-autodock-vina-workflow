@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.9.1 (Muse edition)
+- Navigation tabs are now clearly spaced cards with distinct gradient icons, section labels
+  (Workflow / Tools) and strong active/hover states; stronger visual identity in dark and light.
+- Professional original 3D display: clearer ribbon, translucent pocket surface on by default
+  (38% opacity), ligand and pocket sticks, coloured dashed interaction lines, residue labels
+  and distance labels for every interaction type, plus show/hide toggles for protein, ligand
+  and interactions in the Display panel (saved with settings). Pose navigation unchanged.
+- 2D interaction diagram: residue labels are now dark and readable on their circles, and
+  distance labels (in Angstrom) are shown for every interaction type. SVG/PNG export unchanged.
 ## 1.9.0 (Muse edition)
 Phase 1 of the Muse fork (muse-abdulwahhab-autodock-vina-workflow). The original repository is untouched.
 

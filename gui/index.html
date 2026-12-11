@@ -189,17 +189,78 @@ input:focus,textarea:focus,select:focus{border-color:var(--ac);box-shadow:0 0 0 
 html[data-theme="light"] .chip.ok{color:#047857}html[data-theme="light"] .chip.warn{color:#92400e}html[data-theme="light"] .chip.bad{color:#be123c}html[data-theme="light"] .chip.info{color:#0369a1}
 .admetable{width:100%;font-size:12px}.admetable td{padding:5px 6px}
 .radarwrap{display:flex;justify-content:center;padding:6px 0}
+
+/* ---- Muse edition 1.9.1: unmistakable redesign + spaced navigation ---- */
+:root{--bg:#070d1f;--card:#101a35;--card2:#162242;--line:#2b3d6e;--tx:#f4f7ff;--mut:#a7b4d8;--ac:#22d3ee;--ac2:#8b5cf6;--ac3:#f472b6;--gold:#fbbf24}
+body{background:
+ radial-gradient(900px 520px at 88% -8%,#0891b255,transparent 62%),
+ radial-gradient(850px 560px at -8% 105%,#7c3aed44,transparent 62%),
+ radial-gradient(650px 420px at 55% 115%,#db277733,transparent 65%),var(--bg)}
+header{padding:18px 30px;gap:18px;background:linear-gradient(90deg,#08122be8,#14265ae8 48%,#2b145ee8);border-bottom:1px solid #38bdf855;box-shadow:0 14px 38px #02061788}
+.logo{width:58px;height:58px;border-radius:18px;background:linear-gradient(135deg,#06b6d4,#6366f1 52%,#d946ef);box-shadow:0 14px 34px #6366f166,inset 0 1px 0 #ffffff88}
+.logo svg{width:44px;height:44px}
+h1{font-size:27px;letter-spacing:-.4px;background:linear-gradient(90deg,#a5f3fc,#c4b5fd 48%,#f9a8d4);-webkit-background-clip:text;background-clip:text}
+header small{font-size:13px;color:#b9c6ea;margin-top:2px}
+.app{grid-template-columns:272px 1fr}
+nav{display:flex;flex-direction:column;gap:11px;padding:24px 18px;background:linear-gradient(180deg,#08122bf5,#0d1838f5 55%,#1b1040f5);border-right:1px solid #38bdf844;box-shadow:18px 0 42px #02061755}
+.navlabel{font-size:11px;font-weight:900;letter-spacing:2.2px;text-transform:uppercase;color:#7dd3fc;margin:4px 8px 1px}
+.navlabel.tools{color:#f0abfc;margin-top:10px}
+nav button{min-height:56px;margin:0;padding:12px 15px;gap:13px;border:1px solid #ffffff14;border-radius:17px;background:linear-gradient(135deg,#ffffff0d,#ffffff04);color:#c3cfee;font-size:15px;font-weight:750;box-shadow:0 8px 20px #02061733;transition:transform .16s,background .16s,border-color .16s,color .16s,box-shadow .16s}
+nav button:hover{transform:translateX(5px);background:linear-gradient(135deg,#0891b233,#7c3aed33);border-color:#38bdf877;color:#fff;box-shadow:0 12px 28px #02061766}
+nav button.on{background:linear-gradient(135deg,#0284c7,#6366f1 52%,#c026d3);border-color:#a5f3fc99;color:#fff;box-shadow:0 16px 36px #6366f166,inset 0 1px 0 #ffffff77}
+nav .num{width:34px;height:34px;border-radius:12px;font-size:14px;color:#fff;box-shadow:inset 0 1px 0 #ffffff66,0 8px 18px #02061755}
+nav button:nth-of-type(1) .num{background:linear-gradient(135deg,#06b6d4,#2563eb)}
+nav button:nth-of-type(2) .num{background:linear-gradient(135deg,#34d399,#059669)}
+nav button:nth-of-type(3) .num{background:linear-gradient(135deg,#fbbf24,#f97316)}
+nav button:nth-of-type(4) .num{background:linear-gradient(135deg,#f472b6,#e11d48)}
+nav button:nth-of-type(5) .num{background:linear-gradient(135deg,#a78bfa,#7c3aed)}
+nav button:nth-of-type(6) .num{background:linear-gradient(135deg,#2dd4bf,#0d9488)}
+nav button:nth-of-type(7) .num{background:linear-gradient(135deg,#60a5fa,#4f46e5)}
+nav button:nth-of-type(8) .num{background:linear-gradient(135deg,#facc15,#ca8a04)}
+nav button:nth-of-type(9) .num{background:linear-gradient(135deg,#fb7185,#be123c)}
+nav button.done .num{background:linear-gradient(135deg,#34d399,#059669);color:#fff}
+nav hr{margin:8px 4px;border-top:1px solid #ffffff1f}
+.page{padding:30px 34px}
+.card{position:relative;overflow:hidden;border-radius:26px;padding:28px;background:linear-gradient(160deg,#16244ae8,#0e1732e8);border:1px solid #38bdf83d;box-shadow:0 26px 60px #02061777,inset 0 1px 0 #ffffff1c}
+.card:before{content:"";position:absolute;inset:0 0 auto;height:5px;background:linear-gradient(90deg,#22d3ee,#6366f1,#d946ef,#f59e0b)}
+.card h2{font-size:21px;font-weight:900;color:#fff;margin-bottom:18px}
+label{font-size:13.5px;font-weight:700;color:#b9c6ea}
+input,textarea,select{background:#0a1430;border:1px solid #35508c;border-radius:15px;padding:12px 14px}
+.btn{font-size:15px;font-weight:900;border-radius:999px;padding:13px 24px;background:linear-gradient(135deg,#06b6d4,#6366f1 50%,#d946ef);box-shadow:0 14px 34px #6366f166,inset 0 1px 0 #ffffff77}
+.btn.ghost{background:linear-gradient(135deg,#164e63,#312e81);border:1px solid #38bdf877;color:#e0f2fe;padding:10px 17px;font-size:13px;font-weight:800}
+.btn.ghost:hover{color:#fff;border-color:#f0abfc;background:linear-gradient(135deg,#0e7490,#6d28d9)}
+.pill{padding:9px 16px;font-weight:800;background:#13224a;border-color:#35508c}
+.viewer,.svgbox{border-radius:22px;border:1px solid #38bdf855}
+.kv div,.admecard{background:linear-gradient(155deg,#1b2c5c,#101a38);border-color:#38bdf844}
+html[data-theme="light"]{--bg:#eef4ff;--card:#ffffff;--card2:#e8efff;--line:#c7d4f2;--tx:#101a35;--mut:#52618a}
+html[data-theme="light"] body{background:radial-gradient(900px 520px at 88% -8%,#a5f3fc88,transparent 62%),radial-gradient(850px 560px at -8% 105%,#ddd6fe99,transparent 62%),var(--bg)}
+html[data-theme="light"] header{background:linear-gradient(90deg,#ecfeff,#e0e7ff 52%,#fae8ff);border-bottom-color:#a5b4fc}
+html[data-theme="light"] header small{color:#52618a}
+html[data-theme="light"] nav{background:linear-gradient(180deg,#ffffff,#eef2ff 58%,#fdf4ff);border-right-color:#c7d2fe}
+html[data-theme="light"] nav button{background:linear-gradient(135deg,#ffffff,#eef2ff);border-color:#dbe4fb;color:#334155;box-shadow:0 8px 20px #64748b22}
+html[data-theme="light"] nav button:hover{background:linear-gradient(135deg,#cffafe,#ede9fe);color:#312e81}
+html[data-theme="light"] nav button.on{color:#fff}
+html[data-theme="light"] .card{background:linear-gradient(160deg,#ffffff,#f5f7ff);border-color:#c7d2fe;box-shadow:0 24px 55px #64748b33}
+html[data-theme="light"] .card h2{color:#172554}
+html[data-theme="light"] label{color:#475569}
+html[data-theme="light"] input,html[data-theme="light"] textarea,html[data-theme="light"] select{background:#fff;border-color:#bfcdf0}
+html[data-theme="light"] .btn.ghost{background:linear-gradient(135deg,#cffafe,#ede9fe);color:#3730a3}
+html[data-theme="light"] .pill{background:#fff}
+html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:linear-gradient(155deg,#ffffff,#eef2ff)}
+@media(max-width:900px){.app{grid-template-columns:1fr}nav{flex-direction:row;flex-wrap:wrap}nav button{width:auto;flex:1 1 150px}.navlabel{flex-basis:100%}}
 </style></head><body>
 <header><div class="logo"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polygon points="26,10 38.5,17.2 38.5,31.6 26,38.8 13.5,31.6 13.5,17.2" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linejoin="round"/><circle cx="26" cy="24.4" r="4.6" fill="#ffffff"/><rect x="34" y="37.5" width="21" height="17.5" rx="3.6" fill="none" stroke="#8ef0c8" stroke-width="2.6" stroke-dasharray="4.5 3"/><circle cx="44.5" cy="46.2" r="3.5" fill="#ffffff"/></svg></div><div><h1>Abdulwahhab Vina Workflow</h1><small>Validated AutoDock Vina docking | runs entirely on your computer | <span id="verlbl"></span></small></div></header>
 <div class="app">
 <nav>
+ <div class="navlabel">Workflow</div>
  <button data-p="p1" class="on"><span class="num">1</span>Protein</button>
  <button data-p="p2"><span class="num">2</span>Compounds</button>
  <button data-p="p3"><span class="num">3</span>Validate &amp; box</button>
  <button data-p="p4"><span class="num">4</span>Run</button>
  <button data-p="p5"><span class="num">5</span>Results</button>
- <button data-p="padme"><span class="num">&#9877;</span>ADME &amp; drug-likeness</button>
+ <button data-p="padme"><span class="num">&#9877;</span>ADME &amp; likeness</button>
  <hr>
+ <div class="navlabel tools">Tools</div>
  <button data-p="pg"><span class="num">?</span>Guide</button>
  <button data-p="ps"><span class="num">&#9881;</span>Settings</button>
  <button data-p="pa"><span class="num">i</span>About</button>
@@ -306,11 +367,15 @@ html[data-theme="light"] .chip.ok{color:#047857}html[data-theme="light"] .chip.w
    <div id="bgcolorwrap"><label>Background colour</label><input type="color" data-d="bgcolor" value="#0a0f1e"></div>
    <div><label>Residue labels</label><select data-d="labels"><option value="on">Shown</option><option value="off">Hidden</option></select></div>
    <div><label>Distance labels</label><select data-d="distlabels"><option value="on">Shown</option><option value="off">Hidden</option></select></div>
-   <div><label>Surface</label><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" id="surf" style="width:auto">on</label><label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" id="cut" style="width:auto" checked>cut front</label></div></div>
+   <div><label>Show / hide</label><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" data-dchk="showprot" style="width:auto" checked>protein</label>
+    <label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" data-dchk="showlig" style="width:auto" checked>ligand</label>
+    <label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" data-dchk="showinter" style="width:auto" checked>interactions</label></div></div>
+   <div><label>Surface</label><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" id="surf" style="width:auto" checked>on</label><label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" id="cut" style="width:auto" checked>cut front</label></div></div>
    <div><label>Surface type</label><select data-d="surftype"><option value="vdw">Molecular (VDW)</option><option value="ms">Smooth molecular (MS)</option><option value="sas">Solvent accessible (SAS)</option><option value="ses">Solvent excluded (SES)</option></select></div>
    <div><label>Surface colour</label><input type="color" data-d="surfcolor" value="#9fb4ff"></div>
    <div><label>Surface colouring</label><select data-d="surfbyres"><option value="off">One colour</option><option value="on">By pocket residue</option></select></div>
-   <div><label>Surface opacity <span id="opv">55%</span></label><input type="range" min="0" max="100" step="5" data-d="surfopacity" value="55"></div>
+   <div><label>Surface opacity <span id="opv">38%</span></label><input type="range" min="0" max="100" step="5" data-d="surfopacity" value="38"></div>
    <div><label>Pocket distance <span id="pkv">contacts only</span></label><input type="range" min="0" max="24" step="1" data-d="pocket" value="0"><div class="note" style="margin:4px 0 0">How far around the ligand residues are drawn. 0 = only the residues that touch it.</div></div>
    <div><label>Cut away the front of the surface <span id="cdv">1.5 Å</span></label><input type="range" min="0" max="30" step="0.5" data-d="cutdepth" value="1.5"><div class="note" style="margin:4px 0 0">How much of the pocket surface in front of the ligand is cut away: 0 keeps it closed, 8 opens it wide. Needs "pocket surface" ticked.</div></div>
   </div>
@@ -450,7 +515,7 @@ document.querySelectorAll('[data-d2]').forEach(e=>{const k=e.dataset.d2;
   e.oninput=apply;e.onchange=apply});
 document.querySelectorAll('[data-d2c]').forEach(e=>{e.oninput=()=>{D2.col[e.dataset.d2c]=e.value;d2Apply()}});
 $('d2reset').onclick=()=>{D2=JSON.parse(JSON.stringify(D2DEF));d2Sync();d2Apply()};
-const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',surfopacity:55,pocket:0,cutdepth:1.5};
+const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',cutdepth:1.5};
 let DISP=Object.assign({},DISPDEF);
 function applyTheme(t){document.documentElement.dataset.theme=(t==='light')?'light':'dark'}
 let jid=null,timer=null,comps=[],chains=[],cinfo=null,pdbText=null,boxM='cocrystal',selRes=new Set(),boxRes=null,pockIdx=1,curComp=null,curPose=1,poseData=null,recText=null,diagData=null,v1=null,v3=null,v5=null,structCache=null,seqCache=null,ligCodes=null,ligCopy=null,pocketList=null,selPaint=new Set(),dragStart=null,dragMode=true,pepNote='';
@@ -864,7 +929,7 @@ function protStyleSpec(){
   if(DISP.pstyle==='sticks')return {stick:Object.assign({radius:.2,colorscheme:'rasmol'},c||{})};
   if(DISP.pstyle==='lines')return {line:Object.assign({linewidth:1.4,colorscheme:'rasmol'},c||{})};
   if(c&&c.colorscheme)return {cartoon:Object.assign({opacity:.85},c)};
-  return {cartoon:{color:(c&&c.color)||'#93a3c9',opacity:.42}}}
+  return {cartoon:{color:(c&&c.color)||'#7dd3fc',opacity:.88}}}
 function ligStyleSpec(){
   const cs=CARBON[DISP.lcarbon]||'greenCarbon';
   if(DISP.lstyle==='ball')return {stick:{radius:.11,colorscheme:cs},sphere:{scale:.28,colorscheme:cs}};
@@ -885,7 +950,7 @@ function draw5(ent,keepView){
 function _draw5(ent,keepView){
   const view=(keepView&&v5&&v5.getView)?Array.from(v5.getView()):null;
   v5=mkViewer('v5',bgColor());ligModel=null;v5.addModel(recText,'pdb');
-  const pst=protStyleSpec();if(pst)v5.setStyle({model:0,hetflag:false},pst);
+  const pst=(DISP.showprot==='off')?null:protStyleSpec();if(pst)v5.setStyle({model:0,hetflag:false},pst);
   if(!ent){v5.zoomTo();v5.render();return}
   const m=v5.addModel(ent.pdb,'pdb');ligModel=m;
   if(v5.setViewChangeCallback)v5.setViewChangeCallback(()=>{if($('surf').checked&&$('cut').checked)applyClip(ligModel)});
@@ -903,11 +968,11 @@ function _draw5(ent,keepView){
     v5.addStyle({model:0,chain:g.chain,resi:g.resi},{stick:{radius:.09,colorscheme:'whiteCarbon',opacity:.95}});
     pocketStyled.add(g.chain+'|'+g.resi)});
   v5.setStyle({model:m},{});
-  window.__ligShapes=drawLigandShapes(m);
+  window.__ligShapes=(DISP.showlig==='off')?0:drawLigandShapes(m);
   const its=(diagData&&diagData.interactions)||[];const seen=new Set();
-  its.forEach(i=>{const a=i.lpos,b=i.ppos,col=ICOL[i.type]||'#999';
+  (DISP.showinter==='off'?[]:its).forEach(i=>{const a=i.lpos,b=i.ppos,col=ICOL[i.type]||'#999';
     v5.addCylinder({start:{x:a[0],y:a[1],z:a[2]},end:{x:b[0],y:b[1],z:b[2]},radius:.065,color:col,dashed:true,fromCap:1,toCap:1,inFront:true});
-    if(DISP.distlabels!=='off'&&(i.type==='hbond'||i.type==='ionic'))v5.addLabel(i.dist.toFixed(1)+' Å',{position:{x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,z:(a[2]+b[2])/2},fontSize:10,fontColor:'#0b1120',backgroundColor:col,backgroundOpacity:.9,inFront:true});
+    if(DISP.distlabels!=='off')v5.addLabel(i.dist.toFixed(1)+' Å',{position:{x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,z:(a[2]+b[2])/2},fontSize:10,fontColor:'#0b1120',backgroundColor:col,backgroundOpacity:.9,inFront:true});
     const k=i.chain+i.res;
     if(DISP.labels!=='off'&&!seen.has(k)){seen.add(k);v5.addLabel(i.res,{position:{x:b[0],y:b[1],z:b[2]},fontSize:10,fontColor:'#ffffff',backgroundColor:'#1b2742',backgroundOpacity:.8,inFront:true})}});
   const op=Math.max(0.1,Math.min(1,(DISP.surfopacity||100)/100));
@@ -951,6 +1016,7 @@ function dispSync(){
   $('pkv').textContent=pocketLabel();
   $('cdv').textContent=cutDepth().toFixed(1)+' Å';
   if($('clipbadge'))$('clipbadge').textContent=($('surf').checked&&$('cut').checked)?('Cut '+cutDepth().toFixed(1)+' Å'):'Cut off';
+  document.querySelectorAll('[data-dchk]').forEach(e=>{e.checked=DISP[e.dataset.dchk]!=='off'});
   $('pcolor1wrap').classList.toggle('hide',DISP.pcolor!=='single');
   $('bgcolorwrap').classList.toggle('hide',DISP.bg!=='custom')}
 function saveDisplay(){J('/api/settings',{display:DISP})}
@@ -1045,6 +1111,7 @@ document.querySelectorAll('[data-d]').forEach(el=>{
   el.onchange=()=>{DISP[k]=el.value;dispSync();saveDisplay();dispRedraw()};
 });
 $('dispreset').onclick=()=>{DISP=Object.assign({},DISPDEF);dispSync();saveDisplay();dispRedraw()};
+document.querySelectorAll('[data-dchk]').forEach(e=>e.onchange=()=>{DISP[e.dataset.dchk]=e.checked?'on':'off';saveDisplaySoon();draw5(curEnt(),true)});
 $('surf').onchange=()=>draw5(curEnt(),true);
 $('cut').onchange=()=>{if(!v5)return;applyClip(ligModel);v5.render()};
 wheelGuard();

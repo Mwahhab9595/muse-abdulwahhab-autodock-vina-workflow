@@ -576,8 +576,8 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
             ex, ey = cx - ux * RAD + ox, cy - uy * RAD + oy        # stop at the label edge
             dash = ' stroke-dasharray="6,4"' if kind in ("hbond", "pi") else ' stroke-dasharray="2,3"' if kind == "hydrophobic" else ""
             body.append(f'<line x1="{sx+ox:.1f}" y1="{sy+oy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{COL[kind]}" stroke-width="3"{dash} opacity="0.95"/>')
-            if SHOW_DIST and kind in ("hbond", "ionic"):
-                dtxt = f'{best["dist"]:.1f}'; dfs = 12 * FS
+            if SHOW_DIST:
+                dtxt = f'{best["dist"]:.1f} A'; dfs = 12 * FS
                 dw = 0.62 * dfs * len(dtxt); dh = 1.15 * dfs
                 pos = None
                 for off_ in (20.0, 30.0, 42.0, 56.0, 70.0):      # slide it out until it is clear
@@ -594,14 +594,14 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                     body.append(f'<text x="{mx:.1f}" y="{my-3:.1f}" font-size="{dfs:.1f}" fill="{COL[kind]}" text-anchor="middle" font-family="Arial" stroke="{BG}" stroke-width="2.4" paint-order="stroke">{dtxt}</text>')
         fill = COL[kinds[0]] if INTERCOL else rescol(rn)   # by interaction type, or by residue type
         body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{RAD:.1f}" fill="{fill}" stroke="#4a4f5c" stroke-width="1.6"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="bold" text-anchor="middle" fill="{TX}" font-family="Arial" stroke="{BG}" stroke-width="3" paint-order="stroke">{label}</text>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="bold" text-anchor="middle" fill="#172554" font-family="Arial">{label}</text>')
     # ---- the rest of the pocket: same geometry-driven placement, drawn smaller and dashed
     for s in spots:
         if s["kind"] != "rest" or not SHOW_REST: continue
         cx, cy = s["x"], s["y"]
         rl = s["label"]; rfs = s["tfs"]
         body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{RAD:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.45" stroke="#8d97ab" stroke-width="1.2" stroke-dasharray="3,2"/>')
-        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{SUB}" font-family="Arial" stroke="{BG}" stroke-width="2.6" paint-order="stroke">{rl}</text>')
+        body.append(f'<text x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="#334155" font-family="Arial" font-weight="bold">{rl}</text>')
     # ---- legend
     leg = [f'<text x="14" y="24" font-size="{15*FS:.1f}" font-weight="bold" font-family="Arial" fill="{TX}">{title}</text>']
     present = [k for k in COLORS if any(i["type"] == k for i in inter)]

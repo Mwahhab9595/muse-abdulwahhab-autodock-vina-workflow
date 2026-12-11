@@ -21,14 +21,15 @@ LOCK = threading.Lock()
 DISPLAY_DEFAULTS = {"pstyle": "cartoon", "pcolor": "element", "pcolor1": "#93a3c9",
                     "lstyle": "sticks", "lcarbon": "green",
                     "bg": "navy", "bgcolor": "#0a0f1e",
-                    "labels": "on", "distlabels": "on", "surftype": "vdw", "surfcolor": "#9fb4ff", "surfbyres": "off", "surfopacity": 55,
+                    "labels": "on", "distlabels": "on", "surftype": "vdw", "surfcolor": "#9fb4ff", "surfbyres": "off", "surfopacity": 38, "showprot": "on", "showlig": "on", "showinter": "on",
                     "pocket": 0.0, "cutdepth": 1.5}
 DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "pcolor": ("element", "residue", "chain", "single"),
                    "lstyle": ("sticks", "ball", "spheres", "lines"),
                    "lcarbon": ("green", "white", "cyan", "magenta", "yellow", "orange", "purple", "blue"),
                    "bg": ("navy", "white", "grey", "custom"),
-                   "labels": ("on", "off"), "distlabels": ("on", "off")}
+                   "labels": ("on", "off"), "distlabels": ("on", "off"),
+                   "showprot": ("on", "off"), "showlig": ("on", "off"), "showinter": ("on", "off")}
 THEMES = ("dark", "light")
 DIAGRAM_DEFAULTS = {"rescolor": "type", "bg": "light", "font": 1.0, "rest": "on", "distlabels": "on",
                     "col_hbond": "#0f8a46", "col_hydrophobic": "#c9720a", "col_ionic": "#cf2f2f", "col_pi": "#6d3fc9"}
