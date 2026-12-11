@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.0 (Muse edition)
+- New default 2D "Journal panel" style for one compound: clean proportional
+  skeletal ligand with dashed inner aromatic rings and coloured heteroatoms,
+  small residue circles coloured by interaction type (bright green H-bond,
+  light green hydrophobic/pocket, pink pi, purple ionic) with the residue name
+  and chain:number on two lines, coloured dashed interaction lines, and an
+  Interactions legend below the figure. The classic circle style and every
+  colour/text choice remain available in settings.
+- The 2D panel is now exactly the same width and height as the 3D panel,
+  side by side; on small screens the two stack at equal size without overlap.
+
 ## 2.0.0
 - mmCIF input, multi-model selection, keep waters/metals/cofactors options.
 - Ligand pH protonation and optional tautomer/stereoisomer enumeration.

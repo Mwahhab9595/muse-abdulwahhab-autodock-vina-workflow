@@ -144,11 +144,16 @@ html[data-theme="light"] code{background:#e8edf7}
 html[data-theme="light"] .kv div{background:#eef2f9}
 html[data-theme="light"] .svgbox{box-shadow:inset 0 0 0 1px var(--line)}
 
-/* v1.7.0: 3D and 2D side by side, each with a compact settings row underneath */
+/* 3D and 2D panels: exactly the same width and height, side by side */
 .grid2{align-items:start}
-.grid2 .viewer{height:560px}
-.grid2 .svgbox{height:560px;display:flex;align-items:center;justify-content:center}
-.grid2 .svgbox svg{max-height:560px;max-width:100%;width:auto;height:auto;margin:auto}
+.results-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.results-grid>div{min-width:0}
+.results-grid .viewer,.results-grid .svgbox{width:100%;height:560px;box-sizing:border-box}
+.results-grid .svgbox{display:flex;align-items:center;justify-content:center;overflow:hidden}
+.results-grid .svgbox svg{width:100%;height:100%;max-width:100%;max-height:100%;margin:auto}
+@media(max-width:1100px){.results-grid{grid-template-columns:minmax(0,1fr)}
+ .results-grid .viewer,.results-grid .svgbox{height:500px}}
+@media(max-width:640px){.results-grid .viewer,.results-grid .svgbox{height:420px}}
 .compact{border:1px solid var(--line);background:var(--card2);border-radius:10px;padding:8px;margin-top:8px}
 .compact .dispgrid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
 .compact label{font-size:11px;margin:0 0 2px}
@@ -406,7 +411,7 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
  </div>
  <div class="note" id="vt" style="font-weight:600;margin:8px 0 2px">Select a compound</div>
  <div class="pillbar wide" id="poselist"></div>
- <div class="grid2" style="margin-top:8px">
+ <div class="grid2 results-grid" style="margin-top:8px">
   <div><h2>3D interaction diagram</h2><div style="position:relative"><div id="v5" class="viewer"></div><div id="clipbadge" class="clipbadge">Cut 1.5 &Aring;</div></div><div class="legend" id="leg5"></div>
    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button><label style="margin:0 0 0 auto;display:flex;gap:6px;align-items:center;font-size:11.5px">Wheel:<select id="wheelmode" style="width:auto;margin-left:4px"><option value="cut">Cut</option><option value="zoom">Zoom</option></select></label></div> <div class="disp compact" id="dispbox">
   <div class="disphead"><b>Display</b><span class="note" style="margin:0">changes the 3D view only; nothing is docked again</span><button class="btn ghost" id="dispreset" type="button" style="margin-left:auto">Reset to defaults</button></div>
@@ -439,7 +444,8 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
    <div id="d2panel" class="compact">
     <div class="note" style="margin:0 0 6px">Diagram look (saved with your settings, same as the Display panel)</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-     <div><label>Colour preset</label><select id="d2preset"><option value="calm">Calm navy &amp; teal</option><option value="navy_gold">Navy &amp; gold</option><option value="sage">Sage garden</option><option value="slate_plum">Slate &amp; plum</option><option value="publication">Publication</option><option value="midnight_teal">Midnight teal</option><option value="custom">Custom</option></select></div>
+     <div><label>Diagram style</label><select data-d2="style"><option value="journal">Journal panel (one compound)</option><option value="classic">Classic circles</option></select></div>
+     <div><label>Colour preset</label><select id="d2preset"><option value="journal">Journal green / pink / purple</option><option value="calm">Calm navy &amp; teal</option><option value="navy_gold">Navy &amp; gold</option><option value="sage">Sage garden</option><option value="slate_plum">Slate &amp; plum</option><option value="publication">Publication</option><option value="midnight_teal">Midnight teal</option><option value="custom">Custom</option></select></div>
      <div><label>Residue colours</label><select data-d2="rescolor"><option value="type">By residue type</option><option value="inter">By interaction type</option><option value="mono">One colour</option></select></div>
      <div><label>Background</label><select data-d2="bg"><option value="light">White</option><option value="dark">Dark</option></select></div>
      <div style="min-width:150px"><label>Font size <span id="d2fv">100%</span></label><input type="range" min="0.8" max="1.4" step="0.05" data-d2="font" value="1"></div>
@@ -549,18 +555,19 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const CSRF=document.querySelector('meta[name=csrf-token]').content;
 const J=async(u,b)=>{const r=await fetch(u,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':CSRF},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}return {ok:r.ok,j}};
 const D2PRESETS={
+ journal:{bg:'light',col:{bg:'#ffffff',circle_hydrophobic:'#a9df9b',circle_polar:'#f4a9c8',circle_positive:'#b678e8',circle_negative:'#f28bbd',circle_pocket:'#b7e6a8',circle_border:'#7ab648',hbond:'#35d435',hydrophobic:'#a9df9b',ionic:'#b678e8',pi:'#f28bbd'}},
  calm:{bg:'light',col:{bg:'#fbfcfe',circle_hydrophobic:'#f0b84a',circle_polar:'#2db3a4',circle_positive:'#4a90d9',circle_negative:'#e85d4f',circle_pocket:'#aebfd2',circle_border:'#33507c',hbond:'#0e7c86',hydrophobic:'#b7791f',ionic:'#b3402e',pi:'#64748b'}},
  navy_gold:{bg:'dark',col:{bg:'#0b1526',circle_hydrophobic:'#d99a2b',circle_polar:'#1f9e93',circle_positive:'#3d7fc4',circle_negative:'#d84f42',circle_pocket:'#33506e',circle_border:'#c9a45c',hbond:'#35b6ac',hydrophobic:'#d9a441',ionic:'#e0655a',pi:'#8fb3d9'}},
  sage:{bg:'light',col:{bg:'#f7f8f2',circle_hydrophobic:'#d9a83f',circle_polar:'#3da58c',circle_positive:'#5b8fc4',circle_negative:'#d96a4f',circle_pocket:'#9fb4a4',circle_border:'#5c7161',hbond:'#3f7d6b',hydrophobic:'#a67c2e',ionic:'#b3543f',pi:'#718355'}},
  slate_plum:{bg:'light',col:{bg:'#f8f7fa',circle_hydrophobic:'#e0aa4e',circle_polar:'#35a3a5',circle_positive:'#5b84c9',circle_negative:'#d95d6a',circle_pocket:'#a7b0c2',circle_border:'#4b5875',hbond:'#4f7fa8',hydrophobic:'#a97a3f',ionic:'#b04a5a',pi:'#7a6a9c'}},
  publication:{bg:'light',col:{bg:'#ffffff',circle_hydrophobic:'#e69f00',circle_polar:'#009e8c',circle_positive:'#0072b2',circle_negative:'#d55e00',circle_pocket:'#b9c4cf',circle_border:'#334155',hbond:'#0072b2',hydrophobic:'#e69f00',ionic:'#d55e00',pi:'#666666'}},
  midnight_teal:{bg:'dark',col:{bg:'#071a1f',circle_hydrophobic:'#d99a2b',circle_polar:'#1fae9d',circle_positive:'#3f8fd2',circle_negative:'#e05a4a',circle_pocket:'#2c5468',circle_border:'#5fb3ad',hbond:'#45c4b0',hydrophobic:'#d2a24c',ionic:'#e07a63',pi:'#93b8cc'}}};
-const D2DEF={preset:'calm',rescolor:'type',bg:'light',font:1,rest:'on',distlabels:'on',labelfont:1,labelbold:'on',labelformat:'title',labelcolormode:'auto',labelcolorvalue:'#12233f',
-  col:Object.assign({},D2PRESETS.calm.col)};
+const D2DEF={style:'journal',preset:'journal',rescolor:'inter',bg:'light',font:1,rest:'on',distlabels:'off',labelfont:1,labelbold:'on',labelformat:'upper',labelcolormode:'auto',labelcolorvalue:'#12233f',
+  col:Object.assign({},D2PRESETS.journal.col)};
 let D2=JSON.parse(JSON.stringify(D2DEF));
 function d2Query(){
   const p=new URLSearchParams();
-  p.set('d_preset',D2.preset);p.set('d_rescolor',D2.rescolor);p.set('d_bg',D2.bg);p.set('d_font',D2.font);
+  p.set('d_style',D2.style);p.set('d_preset',D2.preset);p.set('d_rescolor',D2.rescolor);p.set('d_bg',D2.bg);p.set('d_font',D2.font);
   p.set('d_rest',D2.rest);p.set('d_distlabels',D2.distlabels);
   p.set('d_labelfont',D2.labelfont);p.set('d_labelbold',D2.labelbold);p.set('d_labelformat',D2.labelformat);
   p.set('d_labelcolormode',D2.labelcolormode);p.set('d_labelcolorvalue',D2.labelcolorvalue);
@@ -575,7 +582,7 @@ function d2Sync(){
   const lf=$('d2lfv');if(lf)lf.textContent=Math.round((+D2.labelfont||1)*100)+'%'}
 let __d2=null,__d2tok=0;
 function d2Apply(){clearTimeout(__d2);__d2=setTimeout(()=>{
-  const dg={preset:D2.preset,rescolor:D2.rescolor,bg:D2.bg,font:D2.font,rest:D2.rest,distlabels:D2.distlabels,labelfont:D2.labelfont,labelbold:D2.labelbold,labelformat:D2.labelformat,labelcolormode:D2.labelcolormode,labelcolorvalue:D2.labelcolorvalue};
+  const dg={style:D2.style,preset:D2.preset,rescolor:D2.rescolor,bg:D2.bg,font:D2.font,rest:D2.rest,distlabels:D2.distlabels,labelfont:D2.labelfont,labelbold:D2.labelbold,labelformat:D2.labelformat,labelcolormode:D2.labelcolormode,labelcolorvalue:D2.labelcolorvalue};
   Object.keys(D2.col).forEach(k=>dg['col_'+k]=D2.col[k]);
   J('/api/settings',{diagram:dg}).catch(()=>{});
   refreshDiagram()},140)}
@@ -1282,9 +1289,9 @@ J('/api/about').then(r=>$('verlbl').textContent='v'+r.j.version);
 J('/api/settings').then(r=>{if(!r.ok)return;const st=r.j.settings||{};
   DISP=Object.assign({},DISPDEF,st.display||{});applyTheme(st.theme);dispSync();
   const dg=st.diagram||{};
-  D2=Object.assign({},D2DEF,{preset:dg.preset||'calm',rescolor:dg.rescolor||'type',bg:dg.bg||'light',font:dg.font||1,
-    rest:dg.rest||'on',distlabels:dg.distlabels||'on',labelfont:dg.labelfont||1,labelbold:dg.labelbold||'on',
-    labelformat:dg.labelformat||'title',labelcolormode:dg.labelcolormode||'auto',labelcolorvalue:dg.labelcolorvalue||'#12233f'});
+  D2=Object.assign({},D2DEF,{style:dg.style||'journal',preset:dg.preset||'journal',rescolor:dg.rescolor||'inter',bg:dg.bg||'light',font:dg.font||1,
+    rest:dg.rest||'on',distlabels:dg.distlabels||'off',labelfont:dg.labelfont||1,labelbold:dg.labelbold||'on',
+    labelformat:dg.labelformat||'upper',labelcolormode:dg.labelcolormode||'auto',labelcolorvalue:dg.labelcolorvalue||'#12233f'});
   D2.col=Object.assign({},D2DEF.col);
   Object.keys(D2.col).forEach(k=>{if(dg['col_'+k])D2.col[k]=dg['col_'+k]});d2Sync()}).catch(()=>{});
 

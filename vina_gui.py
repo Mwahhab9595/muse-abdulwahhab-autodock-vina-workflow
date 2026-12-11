@@ -31,17 +31,17 @@ DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "labels": ("on", "off"), "distlabels": ("on", "off"),
                    "showprot": ("on", "off"), "showlig": ("on", "off"), "showinter": ("on", "off")}
 THEMES = ("dark", "light")
-DIAGRAM_PRESETS = ("calm", "navy_gold", "sage", "slate_plum", "publication", "midnight_teal", "custom")
+DIAGRAM_PRESETS = ("journal", "calm", "navy_gold", "sage", "slate_plum", "publication", "midnight_teal", "custom")
 DIAGRAM_COLOR_KEYS = ("col_bg", "col_circle_hydrophobic", "col_circle_polar", "col_circle_positive",
                       "col_circle_negative", "col_circle_pocket", "col_circle_border",
                       "col_hbond", "col_hydrophobic", "col_ionic", "col_pi")
-DIAGRAM_DEFAULTS = {"preset": "calm", "rescolor": "type", "bg": "light", "font": 1.0, "rest": "on", "distlabels": "on",
-                    "labelfont": 1.0, "labelbold": "on", "labelformat": "title",
+DIAGRAM_DEFAULTS = {"style": "journal", "preset": "journal", "rescolor": "inter", "bg": "light", "font": 1.0, "rest": "on", "distlabels": "off",
+                    "labelfont": 1.0, "labelbold": "on", "labelformat": "upper",
                     "labelcolormode": "auto", "labelcolorvalue": "#12233f",
-                    "col_bg": "#fbfcfe", "col_circle_hydrophobic": "#f0b84a", "col_circle_polar": "#2db3a4",
-                    "col_circle_positive": "#4a90d9", "col_circle_negative": "#e85d4f",
-                    "col_circle_pocket": "#aebfd2", "col_circle_border": "#33507c",
-                    "col_hbond": "#0e7c86", "col_hydrophobic": "#b7791f", "col_ionic": "#b3402e", "col_pi": "#64748b"}
+                    "col_bg": "#ffffff", "col_circle_hydrophobic": "#a9df9b", "col_circle_polar": "#f4a9c8",
+                    "col_circle_positive": "#b678e8", "col_circle_negative": "#f28bbd",
+                    "col_circle_pocket": "#b7e6a8", "col_circle_border": "#7ab648",
+                    "col_hbond": "#35d435", "col_hydrophobic": "#a9df9b", "col_ionic": "#b678e8", "col_pi": "#f28bbd"}
 DEFAULTS = {"exhaustiveness": 8, "num_poses": 10, "seed": 42, "cpu": 0, "scoring": "vina", "energy_range": 3.0,
             "min_rmsd": 1.0, "padding": 5.0, "min_box": 20.0, "max_box": 40.0, "rmsd_cutoff": 2.0, "ph": 7.4,
             "vina_path": "", "keep_waters": 0, "keep_metals": 0, "ligand_ph": 0, "enumerate_tautomers": 0, "enumerate_stereoisomers": 0, "theme": "dark", "display": dict(DISPLAY_DEFAULTS), "diagram": dict(DIAGRAM_DEFAULTS)}
@@ -60,8 +60,10 @@ def clean_diagram(v):
             if re.fullmatch(r"#[0-9a-f]{6}", s): out[k] = s
             elif re.fullmatch(r"#[0-9a-f]{3}", s): out[k] = "#" + "".join(c * 2 for c in s[1:])
             continue
+        if k == "style":
+            out[k] = "classic" if str(val) == "classic" else "journal"; continue
         if k == "preset":
-            out[k] = str(val) if str(val) in DIAGRAM_PRESETS else "calm"; continue
+            out[k] = str(val) if str(val) in DIAGRAM_PRESETS else "journal"; continue
         if k == "font":
             try: out[k] = max(0.7, min(1.6, float(val)))
             except (TypeError, ValueError): pass
@@ -150,6 +152,13 @@ def load_settings():
         if all(str(s["diagram"].get(k, "")).lower() == v for k, v in old.items()):
             for k in old: s["diagram"][k] = DIAGRAM_DEFAULTS[k]
         s["settings_version"] = 1.94
+    if ver < 2.01:
+        # One compound, journal-panel 2D look (small two-line residue circles,
+        # interaction colours, legend below) becomes the default once.
+        for k in ("style", "preset", "rescolor", "bg", "rest", "distlabels", "labelformat"):
+            s["diagram"][k] = DIAGRAM_DEFAULTS[k]
+        for k in DIAGRAM_COLOR_KEYS: s["diagram"][k] = DIAGRAM_DEFAULTS[k]
+        s["settings_version"] = 2.01
     if s.get("theme") not in THEMES: s["theme"] = "dark"
     return s
 
@@ -621,7 +630,7 @@ def results(jid):
     return res
 
 _DIAG_CACHE = {}
-_GEOM_KEYS = ("preset", "bg", "font", "rest", "distlabels", "rescolor", "labelfont", "labelbold",
+_GEOM_KEYS = ("style", "preset", "bg", "font", "rest", "distlabels", "rescolor", "labelfont", "labelbold",
               "labelformat", "labelcolormode", "labelcolorvalue") + DIAGRAM_COLOR_KEYS
 
 

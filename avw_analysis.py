@@ -202,6 +202,10 @@ def _draw_rot(A, B):
 
 # ------------------------------------------------------------------ 2D diagram colours
 DIAGRAM_PRESETS = {
+    "journal": {"bg": "#ffffff", "circle_hydrophobic": "#a9df9b", "circle_polar": "#f4a9c8",
+                "circle_positive": "#b678e8", "circle_negative": "#f28bbd", "circle_pocket": "#b7e6a8",
+                "circle_border": "#7ab648", "hbond": "#35d435", "hydrophobic": "#a9df9b",
+                "ionic": "#b678e8", "pi": "#f28bbd"},
     "calm": {"bg": "#fbfcfe", "circle_hydrophobic": "#f0b84a", "circle_polar": "#2db3a4",
              "circle_positive": "#4a90d9", "circle_negative": "#e85d4f", "circle_pocket": "#aebfd2",
              "circle_border": "#33507c", "hbond": "#0e7c86", "hydrophobic": "#b7791f",
@@ -250,7 +254,7 @@ def _contrast_text(hex_color):
 def diagram_palette(opts=None):
     """Resolve a named preset plus any custom colour overrides into one palette."""
     o = dict(opts or {})
-    preset = str(o.get("preset") or "calm")
+    preset = str(o.get("preset") or ("classic" if o.get("style") == "classic" else "journal"))
     pal = dict(DIAGRAM_PRESETS.get(preset, DIAGRAM_PRESETS["calm"]))
     # Backwards compatibility: the old light/dark background switch still works when no
     # custom background was chosen. Dark keeps the familiar deep-navy canvas.
@@ -420,11 +424,10 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     """2D interaction diagram.
 
     Residues are placed by projecting their real pocket coordinates into the ligand plane.
-    opts: preset (see DIAGRAM_PRESETS) or custom col_bg / col_circle_* / col_circle_border /
-    col_hbond / col_hydrophobic / col_ionic / col_pi colours; bg light|dark for compatibility;
-    rest and distlabels on|off; font scale; rescolor type|inter|mono; circle-text
-    labelfont scale, labelbold on|off, labelformat title|upper|one, and
-    labelcolormode auto|custom with labelcolorvalue."""
+    opts: style journal (default; one clean compound panel with small two-line residue
+    circles) or classic; preset (see DIAGRAM_PRESETS) or custom colours; bg light|dark
+    for compatibility; rest and distlabels on|off; font scale; rescolor type|inter|mono;
+    circle-text labelfont, labelbold, labelformat and label colour options."""
     from rdkit import Chem
     from rdkit.Chem import AllChem
     from rdkit.Chem.Draw import rdMolDraw2D
@@ -448,8 +451,9 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     LABEL_CUSTOM = _hex_color(o.get("labelcolorvalue"), "#12233f") if o.get("labelcolormode") == "custom" else None
     def label_fill(circle_fill):
         return LABEL_CUSTOM or _contrast_text(circle_fill)
-    RAD = 40.0 * FS                              # interacting-residue circle radius (grows with font)
-    RAD_REST = 35.0 * FS                         # other pocket residues: slightly smaller circles
+    JOURNAL = o.get("style") != "classic"
+    RAD = (28.0 if JOURNAL else 40.0) * FS       # journal: small residue circles like a paper panel
+    RAD_REST = (25.0 if JOURNAL else 35.0) * FS
     def rescol(rn):
         if MONO: return PAL["circle_pocket"]
         if rn in HYDROPHOBIC: return PAL["circle_hydrophobic"]
@@ -464,8 +468,8 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     # placed where they are: the usable area starts below the title and stops above the legend
     _present = [k for k in COLORS if any(i["type"] == k for i in inter)]
     _rows = len(_present) + (1 if (pocket and SHOW_REST) else 0)
-    TOP = 66.0
-    LEGH = 108.0 if _rows else 24.0
+    TOP = 34.0 if JOURNAL else 66.0
+    LEGH = 96.0 if JOURNAL else (108.0 if _rows else 24.0)
     HUSE = H - LEGH
     def draw(pad, line_w=3.4, font_px=36):
         dr = rdMolDraw2D.MolDraw2DSVG(W, H)
@@ -501,7 +505,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                 for b in m2.GetBonds()]
     _bond_px.sort()
     _median_bond = _bond_px[len(_bond_px) // 2] if _bond_px else max(_bw, _bh)
-    _scale = _uniform_ligand_scale(_bw, _bh, _median_bond)
+    _scale = _uniform_ligand_scale(_bw, _bh, _median_bond, target_bond_px=62.0 if JOURNAL else 54.0, max_w=470.0 if JOURNAL else 380.0, max_h=350.0 if JOURNAL else 280.0)
     # Redraw once with stroke/font compensated for the uniform scale, so a large
     # molecule shrunk to fit does not get hairline bonds or tiny heteroatom labels,
     # and a small molecule at standard bond length does not get bloated strokes.
@@ -553,12 +557,35 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     for sp in spots:
         sp["label"] = _res_label(sp["rn"], sp["num"], sp["ch"])  # canonical id, format-independent
         sp["display_label"] = _res_label(sp["rn"], sp["num"], sp["ch"], LABEL_FMT)
-        sp["tfs"] = label_fs(sp["display_label"],
-                             (15.0 if sp["kind"] == "inter" else 13.5) * FS * LABEL_FS, sp["lr"])
+        if JOURNAL:
+            _name = sp["rn"].capitalize() if LABEL_FMT == "title" else sp["rn"] if LABEL_FMT == "upper" else _AA_ONE.get(sp["rn"], sp["rn"].capitalize())
+            sp["line1"] = _name
+            sp["line2"] = (sp["ch"].strip() + ":" if sp["ch"].strip() else "") + str(sp["num"])
+            sp["tfs"] = label_fs(max(sp["line1"], sp["line2"], key=len), 12.5 * FS * LABEL_FS, sp["lr"])
+        else:
+            sp["tfs"] = label_fs(sp["display_label"],
+                                 (15.0 if sp["kind"] == "inter" else 13.5) * FS * LABEL_FS, sp["lr"])
         _w = 0.62 * sp["tfs"] * max(1, len(sp["label"])); _h = 1.15 * sp["tfs"]
         sp["rl"] = max(sp["lr"], math.hypot(_w / 2.0, _h / 2.0))
 
     body = []
+    if JOURNAL:
+        for ring in m2.GetRingInfo().AtomRings():
+            _arom = all(m2.GetAtomWithIdx(k).GetIsAromatic() for k in ring)
+            if not _arom and len(ring) in (5, 6):
+                # PDB poses carry no bond orders, so an aromatic ring arrives as all-single
+                # bonds. A flat 5/6 ring of C/N/O/S atoms in the 3D pose is the honest
+                # signal (a saturated chair ring is not flat).
+                _p3 = pos3[list(ring)]
+                _sv = np.linalg.svd(_p3 - _p3.mean(0), compute_uv=False)
+                _arom = (all(m2.GetAtomWithIdx(k).GetSymbol() in ("C", "N", "O", "S")
+                             and m2.GetAtomWithIdx(k).GetDegree() <= 3 for k in ring)
+                         and float(_sv[2]) < 0.35)
+            if len(ring) >= 5 and _arom:
+                _pts = np.array([[px[k].x, px[k].y] for k in ring], float)
+                _c = _pts.mean(0); _in = _c + (_pts - _c) * 0.70
+                _poly = " ".join(f"{x:.1f},{y:.1f}" for x, y in _in)
+                body.append(f'<polygon data-aromatic-ring="1" points="{_poly}" fill="none" stroke="#8a8f98" stroke-width="1.6" stroke-dasharray="5,4"/>')
     placed_pills = []
     def clip_start(cx, cy, ax, ay):
         """The leader line starts on the ligand atom itself. Only a stretch that would run over the
@@ -589,8 +616,8 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
             off = 3.5 * (ki - (len(kinds) - 1) / 2)
             ox, oy = -uy * off, ux * off
             ex, ey = cx - ux * s["lr"] + ox, cy - uy * s["lr"] + oy        # stop at the circle edge
-            dash = ' stroke-dasharray="7,5"' if kind in ("hbond", "pi") else ' stroke-dasharray="2,4"' if kind == "hydrophobic" else ""
-            body.append(f'<line x1="{sx+ox:.1f}" y1="{sy+oy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{COL[kind]}" stroke-width="2.3" stroke-linecap="round"{dash} opacity="0.92"/>')
+            dash = (' stroke-dasharray="6,4"' if kind == "hbond" else ' stroke-dasharray="2,4"' if kind == "hydrophobic" else ' stroke-dasharray="8,4"' if kind == "ionic" else ' stroke-dasharray="4,4"') if JOURNAL else (' stroke-dasharray="7,5"' if kind in ("hbond", "pi") else ' stroke-dasharray="2,4"' if kind == "hydrophobic" else "")
+            body.append(f'<line data-interaction-line="{kind}" x1="{sx+ox:.1f}" y1="{sy+oy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{COL[kind]}" stroke-width="{2.0 if JOURNAL else 2.3}" stroke-linecap="round"{dash} opacity="0.92"/>')
             if SHOW_DIST:
                 dtxt = f'{best["dist"]:.1f} A'; dfs = 13 * FS
                 dw = 0.62 * dfs * len(dtxt); dh = 1.15 * dfs
@@ -617,24 +644,46 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
                     body.append(f'<text x="{mx:.1f}" y="{my-3+0.36*dfs:.1f}" font-size="{dfs:.1f}" font-weight="600" fill="{COL[kind]}" text-anchor="middle" font-family="Arial">{dtxt}</text>')
         _prio = ("ionic", "hbond", "pi", "hydrophobic")  # strongest interaction colours the circle
         fill = COL[next(k for k in _prio if k in kinds)] if INTERCOL else rescol(rn)
-        body.append(f'<circle data-residue="{label}" data-layout="projected" data-colour-mode="{"interaction" if INTERCOL else "residue-type"}" data-fill="{fill}" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{fill}" stroke="{PAL["circle_border"]}" stroke-width="1.6"/>')
-        body.append(f'<circle cx="{cx:.1f}" cy="{cy-s["lr"]+11:.1f}" r="5" fill="{COL[kinds[0]]}"/>')
-        body.append(f'<text data-circle-label="{display_label}" data-label-format="{LABEL_FMT}" x="{cx:.1f}" y="{cy+9+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="{800 if LABEL_BOLD else 400}" text-anchor="middle" fill="{label_fill(fill)}" font-family="Arial">{display_label}</text>')
+        body.append(f'<circle data-residue="{label}" data-layout="projected" data-style="{"journal" if JOURNAL else "classic"}" data-colour-mode="{"interaction" if INTERCOL else "residue-type"}" data-fill="{fill}" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{fill}" stroke="{PAL["circle_border"]}" stroke-width="{1.1 if JOURNAL else 1.6}"/>')
+        if JOURNAL:
+            _w = 800 if LABEL_BOLD else 400
+            body.append(f'<text data-circle-label="{display_label}" data-label-format="{LABEL_FMT}" data-circle-line="1" x="{cx:.1f}" y="{cy-2:.1f}" font-size="{_lfs:.1f}" font-weight="{_w}" text-anchor="middle" fill="{label_fill(fill)}" font-family="Arial">{s["line1"]}</text>')
+            body.append(f'<text data-circle-line="2" x="{cx:.1f}" y="{cy+_lfs+1:.1f}" font-size="{_lfs:.1f}" font-weight="{_w}" text-anchor="middle" fill="{label_fill(fill)}" font-family="Arial">{s["line2"]}</text>')
+        else:
+            body.append(f'<circle cx="{cx:.1f}" cy="{cy-s["lr"]+11:.1f}" r="5" fill="{COL[kinds[0]]}"/>')
+            body.append(f'<text data-circle-label="{display_label}" data-label-format="{LABEL_FMT}" x="{cx:.1f}" y="{cy+9+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="{800 if LABEL_BOLD else 400}" text-anchor="middle" fill="{label_fill(fill)}" font-family="Arial">{display_label}</text>')
     # ---- the rest of the pocket: same geometry-driven placement, drawn smaller and dashed
     for s in spots:
         if s["kind"] != "rest" or not SHOW_REST: continue
         cx, cy = s["x"], s["y"]
         rl = s["label"]; rfs = s["tfs"]; display_label = s["display_label"]
-        body.append(f'<circle data-residue="{rl}" data-layout="projected" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{rescol(s["rn"])}" fill-opacity="0.82" stroke="{PAL["circle_border"]}" stroke-opacity="0.8" stroke-width="1.2" stroke-dasharray="5,4"/>')
-        body.append(f'<text data-circle-label="{display_label}" data-label-format="{LABEL_FMT}" x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{label_fill(rescol(s["rn"]))}" font-family="Arial" font-weight="{700 if LABEL_BOLD else 400}">{display_label}</text>')
+        _rfill = PAL["circle_pocket"] if JOURNAL else rescol(s["rn"])
+        body.append(f'<circle data-residue="{rl}" data-layout="projected" data-style="{"journal" if JOURNAL else "classic"}" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{_rfill}" fill-opacity="0.9" stroke="{PAL["circle_border"]}" stroke-opacity="0.55" stroke-width="1.0"{" stroke-dasharray=\"5,4\"" if not JOURNAL else ""}/>')
+        if JOURNAL:
+            _w = 700 if LABEL_BOLD else 400
+            body.append(f'<text data-circle-label="{display_label}" data-label-format="{LABEL_FMT}" data-circle-line="1" x="{cx:.1f}" y="{cy-2:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{label_fill(_rfill)}" font-family="Arial" font-weight="{_w}">{s["line1"]}</text>')
+            body.append(f'<text data-circle-line="2" x="{cx:.1f}" y="{cy+rfs+1:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{label_fill(_rfill)}" font-family="Arial" font-weight="{_w}">{s["line2"]}</text>')
+        else:
+            body.append(f'<text data-circle-label="{display_label}" data-label-format="{LABEL_FMT}" x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{label_fill(rescol(s["rn"]))}" font-family="Arial" font-weight="{700 if LABEL_BOLD else 400}">{display_label}</text>')
     # ---- title and legend panel
     _panel = "#101f38" if DARK_BG else "#eef3f7"
     _pline = PAL["circle_border"]
-    leg = [f'<text x="28" y="38" font-size="{19*FS:.1f}" font-weight="700" font-family="Arial" fill="{TX}">{title}</text>',
-           f'<line x1="28" y1="50" x2="118" y2="50" stroke="#c9a45c" stroke-width="3" stroke-linecap="round"/>']
+    if JOURNAL:
+        leg = [f'<text data-panel-caption="1" x="28" y="30" font-size="{16*FS:.1f}" font-weight="700" font-family="Arial" fill="{TX}">{title}</text>']
+    else:
+        leg = [f'<text x="28" y="38" font-size="{19*FS:.1f}" font-weight="700" font-family="Arial" fill="{TX}">{title}</text>',
+               f'<line x1="28" y1="50" x2="118" y2="50" stroke="#c9a45c" stroke-width="3" stroke-linecap="round"/>']
     present = [k for k in COLORS if any(i["type"] == k for i in inter)]
     rows = [("line", k) for k in present] + ([("dash", "pocket")] if (rest and SHOW_REST) else [])
-    if rows:
+    if JOURNAL:
+        leg.append(f'<text x="28" y="{H-72:.1f}" font-size="{13*FS:.1f}" font-weight="700" font-family="Arial" fill="{TX}">Interactions</text>')
+        _items = [(COL[k], LABELS[k]) for k in present]
+        if rest and SHOW_REST: _items.append((PAL["circle_pocket"], "Other pocket residue"))
+        for _i, (_col, _txt) in enumerate(_items):
+            _lx = 28.0 + (_i % 3) * 330.0; _ly = H - 48 + (_i // 3) * 24
+            leg.append(f'<rect x="{_lx:.1f}" y="{_ly-11:.1f}" width="24" height="13" fill="{_col}" stroke="{PAL["circle_border"]}"/>')
+            leg.append(f'<text x="{_lx+32:.1f}" y="{_ly:.1f}" font-size="{12.5*FS:.1f}" font-family="Arial" fill="{TX}">{_txt}</text>')
+    elif rows:
         leg.append(f'<rect x="18" y="{H-LEGH+10:.1f}" width="{W-36}" height="{LEGH-20:.1f}" rx="14" fill="{_panel}" stroke="{_pline}"/>')
         _lx = 42.0; _ly = H - LEGH + 34
         for kind, k in rows:
@@ -678,7 +727,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
            + f'<defs><pattern id="avwdots" width="34" height="34" patternUnits="userSpaceOnUse">'
              f'<circle cx="2" cy="2" r="1.6" fill="{_dots}"/></pattern></defs>'
            + f'<rect x="0" y="0" width="{W}" height="{H}" fill="{BG}"/>'
-           + f'<rect x="0" y="0" width="{W}" height="{H}" fill="url(#avwdots)" opacity="0.55"/>'
+           + ("" if JOURNAL else f'<rect x="0" y="0" width="{W}" height="{H}" fill="url(#avwdots)" opacity="0.55"/>')
            + f'<g data-ligand-box="{ligand_box[0]:.1f} {ligand_box[1]:.1f} {ligand_box[2]:.1f} {ligand_box[3]:.1f}" transform="{_tf}">{_inner}</g>'
            + "".join(body + leg) + "</svg>")
     return svg, inter

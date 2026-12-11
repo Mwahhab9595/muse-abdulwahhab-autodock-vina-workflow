@@ -19,7 +19,7 @@ def _ben_diagram(opts=None):
 
 
 def test_diagram_is_valid_svg_with_circles_and_legend():
-    svg, inter = _ben_diagram()
+    svg, inter = _ben_diagram({"style": "classic", "preset": "calm"})
     ET.fromstring(svg)  # must stay valid XML for SVG/PNG export
     assert inter, "expected interactions for the crystal pose"
     assert "Asp189:A" in svg and "Val213:A" in svg
@@ -38,7 +38,7 @@ def test_diagram_palette_is_calm():
 
 
 def test_diagram_dark_background():
-    svg, _ = _ben_diagram({"bg": "dark"})
+    svg, _ = _ben_diagram({"style": "classic", "preset": "calm", "bg": "dark"})
     ET.fromstring(svg)
     assert "#0b1526" in svg
 
@@ -90,7 +90,7 @@ def test_diagram_colour_settings_are_validated_and_saved_shape():
     assert out["col_circle_polar"] == "#a1b2c3"
     assert out["col_hbond"] == G.DIAGRAM_DEFAULTS["col_hbond"]
     assert "unknown" not in out
-    assert G.clean_diagram({"preset": "party"})["preset"] == "calm"
+    assert G.clean_diagram({"preset": "party"})["preset"] == "journal"
 
 
 def test_gui_offers_presets_and_circle_colour_pickers():
@@ -104,7 +104,7 @@ def test_gui_offers_presets_and_circle_colour_pickers():
 
 
 def test_circle_colours_are_vivid_by_residue_type_with_legend():
-    svg, _ = _ben_diagram()
+    svg, _ = _ben_diagram({"style": "classic", "preset": "calm"})
     # vivid but harmonious calm palette, distinct per residue type
     for colour in ("#f0b84a", "#2db3a4", "#4a90d9", "#e85d4f"):
         assert colour in svg.lower()
@@ -113,7 +113,7 @@ def test_circle_colours_are_vivid_by_residue_type_with_legend():
 
 
 def test_circle_colours_by_interaction_type_with_legend():
-    svg, _ = _ben_diagram({"rescolor": "inter"})
+    svg, _ = _ben_diagram({"style": "classic", "preset": "calm", "rescolor": "inter"})
     ET.fromstring(svg)
     assert "Circle = interaction:" in svg
     assert 'data-colour-mode="interaction"' in svg
@@ -233,3 +233,28 @@ def test_circle_text_settings_validated_and_gui_controls():
                   'value="one"', 'data-d2="labelbold"', 'data-d2="labelcolormode"',
                   'data-d2="labelcolorvalue"'):
         assert token in html
+
+
+def test_journal_panel_style_one_compound():
+    # Default: one clean compound panel like a journal figure.
+    svg, inter = _ben_diagram({"rescolor": "inter", "distlabels": "off", "labelformat": "upper"})
+    ET.fromstring(svg)
+    assert 'data-style="journal"' in svg and 'r="28.0"' in svg  # small circles
+    assert 'data-circle-line="1"' in svg and 'data-circle-line="2"' in svg
+    assert ">ASP<" in svg and ">A:189<" in svg  # name, then chain:number
+    assert 'data-aromatic-ring="1"' in svg and 'stroke-dasharray="5,4"' in svg
+    assert 'data-interaction-line="hbond"' in svg
+    assert ">Interactions<" in svg and "Hydrogen bond" in svg  # legend below
+    for colour in ("#35d435", "#a9df9b", "#b7e6a8"):
+        assert colour in svg.lower()
+    _assert_no_circle_over_ligand(svg)
+
+
+def test_2d_panel_same_size_as_3d_panel():
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    html = open(os.path.join(here, "gui", "index.html"), encoding="utf-8").read()
+    assert 'class="grid2 results-grid"' in html
+    assert "grid-template-columns:minmax(0,1fr) minmax(0,1fr)" in html
+    assert ".results-grid .viewer,.results-grid .svgbox{width:100%;height:560px" in html
+    assert "@media(max-width:1100px){.results-grid{grid-template-columns:minmax(0,1fr)}" in html
+    assert 'value="journal">Journal panel (one compound)' in html
