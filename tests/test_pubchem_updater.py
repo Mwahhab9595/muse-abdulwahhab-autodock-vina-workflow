@@ -126,12 +126,50 @@ def test_updates_are_manual_only_from_settings():
 
 
 def test_updater_helper_backs_up_replaces_relaunches_and_rolls_back():
-    script = updater.helper_script(123, r"C:\Apps\AVW.exe", r"C:\Apps\.update.exe")
-    assert "Wait-Process -Id 123" in script
+    script = updater.helper_script(123, r"C:\Apps\AVW.exe", r"C:\Apps\.update.exe",
+                                   parent_pid=122, script_path=r"C:\Apps\.update.ps1")
     assert "Move-Item $current $backup" in script
     assert "Move-Item $new $current" in script
     assert "Move-Item $backup $current" in script
     assert "Start-Process $current" in script
+
+
+def test_updater_helper_waits_for_whole_onefile_app_before_replacing():
+    # PyInstaller one-file = bootloader parent + Python child, same EXE path.
+    # Replacing after only the child exits raced the parent's _MEI cleanup
+    # and showed pyi_rth_pkgres / failed-to-remove-temp dialogs.
+    script = updater.helper_script(123, r"C:\Apps\AVW.exe", r"C:\Apps\.update.exe",
+                                   parent_pid=122, script_path=r"C:\Apps\.update.ps1")
+    assert "$oldPids=@(122,123)" in script
+    assert "Get-CimInstance Win32_Process" in script
+    assert "$path -ieq $current" in script and "$path -ieq $backup" in script
+    # The wait (with a give-up deadline that changes nothing) comes before
+    # any rename/replace, and the helper never deletes _MEI itself.
+    assert script.index("Get-OldAppProcesses") < script.index("Move-Item $current $backup")
+    assert "if ((Get-Date) -ge $deadline) { exit 0 }" in script
+    assert "_MEI" not in script and "Wait-Process" not in script
+    # Backup cleanup is best-effort after a successful launch and must not
+    # fall into the rollback path that relaunches a second copy.
+    assert "try { if (Test-Path $backup) { Remove-Item $backup -Force } } catch {}" in script
+    assert "if (-not $launched)" in script
+    # A new version that dies immediately with an error rolls back.
+    assert "$proc.HasExited -and $proc.ExitCode -ne 0" in script
+
+
+def test_update_shutdown_is_clean_window_close_not_hard_exit():
+    calls = []
+    vina_gui.register_shutdown(lambda: calls.append("closed"))
+    try:
+        vina_gui._request_shutdown()
+    finally:
+        vina_gui.register_shutdown(None)
+    assert calls == ["closed"]
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    gui = open(os.path.join(root, "vina_gui.py"), encoding="utf-8").read()
+    app = open(os.path.join(root, "app.py"), encoding="utf-8").read()
+    assert "threading.Timer(1.0, _request_shutdown)" in gui
+    assert "Timer(1.0, lambda: os._exit(0))" not in gui
+    assert "register_shutdown(_close_for_update)" in app and "_w.destroy()" in app
 
 
 def test_updater_progress_reports_percent_size_speed_eta_and_stages(tmp_path):

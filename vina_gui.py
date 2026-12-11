@@ -20,6 +20,7 @@ INT_CACHE = {}
 LOCK = threading.Lock()
 UPDATE_LOCK = threading.Lock()
 UPDATE_PROGRESS = {"stage": "idle", "percent": 0, "downloaded": 0, "total": 0, "speed": 0, "eta": None, "active": False}
+_SHUTDOWN_CALLBACK = None
 DISPLAY_DEFAULTS = {"pstyle": "cartoon", "pcolor": "element", "pcolor1": "#93a3c9",
                     "lstyle": "sticks", "lcarbon": "green", "lcolormode": "all",
                     "bg": "navy", "bgcolor": "#0a0f1e",
@@ -821,6 +822,29 @@ def update_progress():
     with UPDATE_LOCK:
         return dict(UPDATE_PROGRESS)
 
+def register_shutdown(callback):
+    """app.py registers how to close the window cleanly for an update.
+
+    A hard os._exit() leaves WebView2 child processes holding files in the
+    PyInstaller _MEI... folder, so the bootloader then fails to remove it
+    and shows error dialogs.  Closing the window normally lets everything
+    exit in order; the update helper waits for all of it.
+    """
+    global _SHUTDOWN_CALLBACK
+    _SHUTDOWN_CALLBACK = callback
+
+
+def _request_shutdown():
+    callback = _SHUTDOWN_CALLBACK
+    if callback is not None:
+        try:
+            callback()
+            return
+        except Exception:
+            pass
+    os._exit(0)
+
+
 def install_update():
     import updater
     if active_job():
@@ -836,9 +860,14 @@ def install_update():
     _set_update_progress({"stage": "done" if result.get("updated") else "idle",
                           "percent": 100 if result.get("updated") else 0, "speed": 0, "eta": 0})
     if result.get("updated"):
-        # Give the browser time to receive this response, then exit so the
-        # helper can replace the EXE and relaunch the new version.
-        threading.Timer(1.0, lambda: os._exit(0)).start()
+        # Give the browser time to receive this response, then close the
+        # window cleanly so WebView2 and the PyInstaller bootloader can
+        # finish and remove _MEI... before the helper replaces the EXE.
+        # The long fallback only fires if the clean close hangs.
+        threading.Timer(1.0, _request_shutdown).start()
+        fallback = threading.Timer(30.0, lambda: os._exit(0))
+        fallback.daemon = True
+        fallback.start()
     return result
 
 def about():

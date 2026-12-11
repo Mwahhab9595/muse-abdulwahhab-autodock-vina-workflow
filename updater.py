@@ -298,25 +298,65 @@ def _remove(path):
         pass
 
 
-def helper_script(pid, current_exe, new_exe):
-    """PowerShell helper: wait, back up, replace, relaunch, roll back on failure."""
+def helper_script(pid, current_exe, new_exe, parent_pid=None, script_path=None, timeout=180):
+    """PowerShell helper: wait for the whole old app, then replace and relaunch.
+
+    A PyInstaller one-file app is two processes with the same EXE path: the
+    bootloader parent, which owns and finally deletes the ``_MEI...`` temp
+    folder, and the Python child.  Waiting only for the child (the old code)
+    let this helper rename/replace/relaunch while the parent was still
+    cleaning up, which produced the ``pyi_rth_pkgres`` / "Failed to remove
+    temporary directory" dialogs.  So wait until *no* process is running
+    from the current (or backup) EXE path any more, and never touch the
+    ``_MEI...`` folder ourselves: the bootloader removes it once the child
+    and its WebView2/engine children have exited cleanly.
+    """
     def q(p):
         return "'" + str(p).replace("'", "''") + "'"
+    pids = sorted({int(p) for p in (pid, parent_pid) if p and int(p) > 0})
     return (
         "$ErrorActionPreference='Stop'\n"
-        "try { Wait-Process -Id %d -Timeout 120 } catch {}\n"
-        "$current=%s; $new=%s; $backup=$current+'.old'\n"
+        "$current=%s; $new=%s; $backup=$current+'.old'; $script=%s\n"
+        "$oldPids=@(%s)\n"
+        "function Get-OldAppProcesses {\n"
+        "  @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {\n"
+        "    $path=$_.ExecutablePath\n"
+        "    ($path -and (($path -ieq $current) -or ($path -ieq $backup))) -or\n"
+        "    (($oldPids -contains [int]$_.ProcessId) -and (-not $path))\n"
+        "  })\n"
+        "}\n"
+        "$deadline=(Get-Date).AddSeconds(%d)\n"
+        "while ((Get-OldAppProcesses).Count -gt 0) {\n"
+        "  if ((Get-Date) -ge $deadline) { exit 0 }\n"  # old app still running: change nothing
+        "  Start-Sleep -Milliseconds 250\n"
+        "}\n"
+        "Start-Sleep -Milliseconds 500\n"  # let the bootloader finish removing _MEI...
+        "$launched=$false\n"
         "try {\n"
         "  if (Test-Path $backup) { Remove-Item $backup -Force }\n"
         "  Move-Item $current $backup -Force\n"
         "  try { Move-Item $new $current -Force } catch { Move-Item $backup $current -Force; throw }\n"
-        "  Start-Process $current\n"
-        "  Start-Sleep -Seconds 5\n"
-        "  if (Test-Path $backup) { Remove-Item $backup -Force }\n"
+        "  $proc=Start-Process $current -PassThru\n"
+        "  $launched=$true\n"
+        "  Start-Sleep -Seconds 3\n"
+        "  try { $proc.Refresh() } catch {}\n"
+        "  if ($proc.HasExited -and $proc.ExitCode -ne 0 -and (Test-Path $backup)) {\n"
+        "    try { Remove-Item $current -Force } catch {}\n"
+        "    Move-Item $backup $current -Force\n"
+        "    Start-Process $current\n"
+        "  } else {\n"
+        "    Start-Sleep -Seconds 2\n"
+        "    try { if (Test-Path $backup) { Remove-Item $backup -Force } } catch {}\n"
+        "  }\n"
         "} catch {\n"
-        "  if ((-not (Test-Path $current)) -and (Test-Path $backup)) { Move-Item $backup $current -Force }\n"
-        "  if (Test-Path $current) { Start-Process $current }\n"
-        "}\n" % (int(pid), q(current_exe), q(new_exe))
+        "  if (-not $launched) {\n"
+        "    if ((-not (Test-Path $current)) -and (Test-Path $backup)) { Move-Item $backup $current -Force }\n"
+        "    if (Test-Path $current) { Start-Process $current }\n"
+        "  }\n"
+        "} finally {\n"
+        "  try { if ($script -and (Test-Path $script)) { Remove-Item $script -Force } } catch {}\n"
+        "}\n" % (q(current_exe), q(new_exe), q(script_path or ""),
+                 ",".join(str(p) for p in pids), int(timeout))
     )
 
 
@@ -332,11 +372,14 @@ def install(info=None, opener=None, runner=None, current_exe=None, pid=None, pro
     script = os.path.join(folder, ".AbdulwahhabVinaWorkflow-update.ps1")
     download_and_verify(info, new_exe, opener=opener, progress=progress)
     _emit(progress, stage="preparing_replacement", percent=100, downloaded=int(info.get("asset_size") or 0), total=int(info.get("asset_size") or 0), speed=0, eta=0)
-    with open(script, "w", encoding="utf-8") as f:
-        f.write(helper_script(pid or os.getpid(), current, new_exe))
+    # utf-8-sig: Windows PowerShell 5.1 otherwise misreads non-ASCII paths.
+    with open(script, "w", encoding="utf-8-sig") as f:
+        f.write(helper_script(pid or os.getpid(), current, new_exe,
+                              parent_pid=os.getppid(), script_path=script))
     cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script]
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
-        (runner or subprocess.Popen)(cmd, cwd=folder, close_fds=True)
+        (runner or subprocess.Popen)(cmd, cwd=folder, close_fds=True, creationflags=flags)
     except Exception:
         _remove(new_exe)
         _remove(script)

@@ -195,6 +195,7 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     print(f"Abdulwahhab Vina Workflow running at {url}", flush=True)
     if "--no-open" in sys.argv:
+        vina_gui.register_shutdown(lambda: os._exit(0))
         try:
             while True: time.sleep(3600)
         except KeyboardInterrupt: return
@@ -210,6 +211,13 @@ def main():
             _st = _load_win_state()
             webview.create_window(f"{vina_gui.version.APP_NAME} {vina_gui.version.VERSION}", url, width=1360, height=860,
                                   min_size=(1000, 650), js_api=Api())
+            def _close_for_update():
+                # Clean window close for a signed update: WebView2 exits in
+                # order and the PyInstaller bootloader can remove _MEI...
+                # without the error dialogs a hard os._exit() caused.
+                for _w in list(getattr(webview, "windows", None) or []):
+                    _w.destroy()
+            vina_gui.register_shutdown(_close_for_update)
             # Windows reads the window icon from the exe, but the title bar falls back to the
             # Python icon when that is missing, so set it here too. webview.start(icon=...) only
             # exists from pywebview 5 on, hence the signature check.
@@ -232,6 +240,7 @@ def main():
             return
         except Exception as e:
             print("Window could not open, using the browser instead:", e, flush=True)
+    vina_gui.register_shutdown(lambda: os._exit(0))
     webbrowser.open(url)
     try:
         while True: time.sleep(3600)

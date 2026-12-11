@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.5.2 (Muse edition)
+- Fixed the PyInstaller error dialogs after a manual update
+  (`pyi_rth_pkgres` / "Failed to remove temporary directory" for the
+  `_MEI...` folder). The app now closes its window cleanly instead of a
+  hard `os._exit()`, so WebView2 exits in order, and the update helper
+  waits until no process is running from the old EXE path any more -
+  bootloader parent, Python child and engine children alike - before
+  replacing and relaunching. It never deletes `_MEI...` itself, gives up
+  without changing anything if the old app does not exit, treats backup
+  cleanup as best-effort, and rolls back if the new version dies
+  immediately with an error.
+
 ## 2.5.1 (Muse edition)
 - The header now displays the same `assets/icon.png` used as the app icon
   instead of a separately drawn inline SVG, and the favicon points to that
