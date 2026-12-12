@@ -18,6 +18,8 @@ import re
 import subprocess
 import sys
 import time
+import socket
+import urllib.error
 import urllib.request
 
 import version
@@ -169,6 +171,33 @@ def _tuple(v):
     return tuple(int(x) if x.isdigit() else 0 for x in re.split(r"[.\-]", str(v).lstrip("vV"))[:3])
 
 
+class UpdateCheckError(UpdateError):
+    """A failed check, carrying the reason so the page can say what actually happened."""
+
+    def __init__(self, message, reason="unknown", detail=""):
+        super().__init__(message)
+        self.reason = reason
+        self.detail = detail
+
+
+def _reason_of(exc):
+    """Turn a urllib/socket failure into a reason code and a sentence the user can act on."""
+    if isinstance(exc, urllib.error.HTTPError):
+        code = int(getattr(exc, "code", 0) or 0)
+        if code in (403, 429):
+            return "rate_limited", ("GitHub refused the request (HTTP %d, its limit of 60 checks an hour per "
+                                    "address). Wait a few minutes and press Check for updates again." % code)
+        if code == 404:
+            return "no_release", "No published release was found for this program on GitHub."
+        return "http", "GitHub answered with HTTP %d." % code
+    if isinstance(exc, urllib.error.URLError):
+        return "offline", ("This computer could not reach GitHub (%s). Check the internet connection and try "
+                           "again." % (getattr(exc, "reason", "no reason given"),))
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return "offline", "GitHub did not answer in time. Check the internet connection and try again."
+    return "unknown", "GitHub's answer could not be read (%s)." % (exc,)
+
+
 def _get_json(url, opener=None):
     req = urllib.request.Request(url, headers={
         "Accept": "application/vnd.github+json",
@@ -177,12 +206,14 @@ def _get_json(url, opener=None):
     try:
         with (opener or urllib.request.urlopen)(req, timeout=20) as r:
             return json.loads(r.read().decode("utf-8"))
-    except Exception:
-        raise UpdateError("Could not check GitHub for updates. Check the internet connection and try again.")
+    except UpdateError:
+        raise
+    except Exception as e:
+        reason, message = _reason_of(e)
+        raise UpdateCheckError(message, reason=reason, detail=str(e))
 
 
-def check(opener=None):
-    data = _get_json("https://api.github.com/repos/%s/releases/latest" % version.REPO, opener)
+def _info_from_release(data):
     tag = str(data.get("tag_name") or "").lstrip("vV")
     assets = data.get("assets") or []
     exe = next((a for a in assets if a.get("name") == EXE_NAME), None)
@@ -200,7 +231,93 @@ def check(opener=None):
         "signed": bool(manifest),
         "notes": str(data.get("body") or "")[:1500],
         "can_install": bool(getattr(sys, "frozen", False) and os.name == "nt" and exe and manifest),
+        "checked_via": "GitHub API",
     }
+
+
+def _latest_tag_from_page(opener=None):
+    """Newest published tag, read from the release page instead of the API.
+
+    github.com/<repo>/releases/latest redirects to <repo>/releases/tag/<tag>. No token, no
+    rate limit, and a draft is never served, so this still works when api.github.com refuses
+    the request or is blocked on the network."""
+    url = "https://github.com/%s/releases/latest" % version.REPO
+    req = urllib.request.Request(url, headers={"User-Agent": "AbdulwahhabVinaWorkflow/%s" % version.VERSION})
+    try:
+        with (opener or urllib.request.urlopen)(req, timeout=20) as r:
+            final = ""
+            get_url = getattr(r, "geturl", None)
+            if get_url is not None:
+                try: final = get_url() or ""
+                except Exception: final = ""
+            try: r.read(4096)
+            except Exception: pass
+    except UpdateError:
+        raise
+    except Exception as e:
+        reason, message = _reason_of(e)
+        raise UpdateCheckError(message, reason=reason, detail=str(e))
+    match = re.search(r"/releases/tag/([^/?#]+)", final or "")
+    if not match:
+        raise UpdateCheckError("No published release was found for this program on GitHub.",
+                               reason="no_release", detail=final or url)
+    return match.group(1)
+
+
+def _info_from_web(opener=None):
+    """Same shape as _info_from_release, built from the release page and the signed manifest."""
+    tag = _latest_tag_from_page(opener)
+    latest = tag.lstrip("vV")
+    base = "https://github.com/%s/releases/download/%s/" % (version.REPO, tag)
+    info = {
+        "current": version.VERSION,
+        "latest": latest,
+        "newer": bool(latest and _tuple(latest) > _tuple(version.VERSION)),
+        "url": "https://github.com/%s/releases/tag/%s" % (version.REPO, tag),
+        "download": base + EXE_NAME,
+        "asset_name": EXE_NAME,
+        "asset_size": 0,
+        "asset_digest": "",
+        "manifest_download": base + MANIFEST_NAME,
+        "signed": True,
+        "notes": "",
+        "can_install": bool(getattr(sys, "frozen", False) and os.name == "nt"),
+        "checked_via": "release page",
+    }
+    if info["newer"]:
+        try:
+            payload = fetch_signed_manifest(info, opener=opener)
+        except UpdateError as e:
+            info["signed"] = False
+            info["can_install"] = False
+            info["manifest_error"] = str(e)
+        else:
+            info["asset_size"] = int(payload.get("size") or 0)
+            info["asset_digest"] = "sha256:" + str(payload.get("sha256") or "")
+    return info
+
+
+def check(opener=None):
+    """Ask GitHub for the newest release.
+
+    api.github.com is tried first. When it refuses (no route to it, rate limit, any other
+    answer) the release page is read instead, so a refused check can never be mistaken for
+    "you already have the latest version"."""
+    try:
+        return _info_from_release(_get_json("https://api.github.com/repos/%s/releases/latest" % version.REPO, opener))
+    except UpdateCheckError as api_error:
+        try:
+            info = _info_from_web(opener)
+        except UpdateCheckError as page_error:
+            message = str(page_error)
+            # The page's own answer is conclusive unless it failed for an uninformative reason;
+            # then the API's reason is the useful half of the sentence.
+            if page_error.reason in ("unknown", "http") and api_error.reason != page_error.reason:
+                message = "%s (GitHub API: %s)" % (message, api_error)
+            raise UpdateCheckError(message, reason=page_error.reason,
+                                   detail="api: %s | page: %s" % (api_error, page_error))
+        info["api_error"] = str(api_error)
+        return info
 
 
 def fetch_signed_manifest(info, opener=None, public_key=None):

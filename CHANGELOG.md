@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.5 (Muse edition)
+- Check for updates no longer depends on api.github.com alone. When GitHub refuses the API
+  request, whether that is the 60-an-hour limit on a shared address or the API being blocked on
+  the network, the program now reads the newest release from the release page instead (that
+  redirect needs no token and has no rate limit) and verifies the same signed update manifest,
+  so the check still finds the new version.
+- The failure message now says what actually happened: this computer could not reach GitHub,
+  GitHub refused the request (rate limit), or no published release was found. The old single
+  line blamed the internet for all three.
+
 ## 2.5.4 (Muse edition)
 - New app icon: a 3D render of the protein pocket with the benzamidine ligand in it, taken from
   the same complex the program validates itself on (3PTB with BEN). The mark now appears in three

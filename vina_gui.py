@@ -808,11 +808,14 @@ def make_zip(jid):
     return buf.getvalue()
 
 def check_update():
+    """Newest release, with the real reason when it cannot be read."""
     import updater
     try:
         return updater.check()
-    except Exception:
-        return {"current": version.VERSION, "error": "Could not check for updates (no internet, or no release has been published yet)."}
+    except updater.UpdateError as e:
+        return {"current": version.VERSION, "error": str(e), "reason": getattr(e, "reason", "")}
+    except Exception as e:
+        return {"current": version.VERSION, "error": "Could not check for updates: %s" % e, "reason": "unknown"}
 
 def _set_update_progress(state):
     with UPDATE_LOCK:
