@@ -26,7 +26,8 @@ DISPLAY_DEFAULTS = {"pstyle": "cartoon", "pcolor": "element", "pcolor1": "#93a3c
                     "bg": "navy", "bgcolor": "#0a0f1e",
                     "labels": "on", "distlabels": "on", "surftype": "vdw", "surfcolor": "#9fb4ff", "surfbyres": "off", "surfopacity": 38, "showprot": "on", "showlig": "on", "showinter": "on", "showhydrogens": "on",
                     "pocket": 0.0, "cutdepth": 1.5,
-                    "viewmode": "all", "showsurf": "on", "cutfront": "on", "wheelmode": "cut"}
+                    "viewmode": "all", "showsurf": "on", "cutfront": "on", "wheelmode": "cut",
+                    "legend": "on"}
 DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "pcolor": ("element", "residue", "chain", "single"),
                    "lstyle": ("sticks", "ball", "spheres", "lines"),
@@ -36,7 +37,8 @@ DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "labels": ("on", "off"), "distlabels": ("on", "off"),
                    "showprot": ("on", "off"), "showlig": ("on", "off"), "showinter": ("on", "off"),
                    "showhydrogens": ("on", "off"), "viewmode": ("all", "ligand", "pocket"),
-                   "showsurf": ("on", "off"), "cutfront": ("on", "off"), "wheelmode": ("cut", "zoom")}
+                   "showsurf": ("on", "off"), "cutfront": ("on", "off"), "wheelmode": ("cut", "zoom"),
+                   "legend": ("on", "off")}
 THEMES = ("dark", "light")
 DIAGRAM_PRESETS = ("journal", "calm", "navy_gold", "sage", "slate_plum", "publication", "midnight_teal", "custom")
 DIAGRAM_COLOR_KEYS = ("col_bg", "col_circle_hydrophobic", "col_circle_polar", "col_circle_positive",
@@ -732,7 +734,15 @@ def diagram(jid, comp, pose, opts=None):
     if not ent: raise ValueError("Pose not found")
     mol = Chem.MolFromMolBlock(ent["mol"])
     prot = [l for l in (rd(j, "receptor_used.pdb") or "").splitlines() if l.startswith("ATOM")]
-    svg, inter = A.diagram_svg(mol, prot, f"{comp}, pose {pose}  (Vina {ent['vina']:.2f} kcal/mol)", opts)
+    # the SMILES that was actually docked: the diagram keeps stereo only where this declared it,
+    # so a symmetric cage stops getting invented H with wedges (see avw_analysis._declared_stereo_atoms)
+    docked_smiles = ""
+    for r in csv.DictReader(io.StringIO(rd(j, "ranked.csv") or "")):
+        if (r.get("compound") or "") == comp:
+            docked_smiles = r.get("smiles") or ""
+            break
+    svg, inter = A.diagram_svg(mol, prot, f"{comp}, pose {pose}  (Vina {ent['vina']:.2f} kcal/mol)", opts,
+                               declared_smiles=docked_smiles)
     used = {}
     for k in A.COLORS:
         v = want.get(k)
