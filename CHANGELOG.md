@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.5.6 (Muse edition)
+- Hydrogens now actually appear. The 3D viewer was discarding every hydrogen while it read the
+  structure, so the hydrogens switch had nothing to show and looked broken; the structure is now read
+  with its hydrogens kept, and the switch shows or hides them for the ligand and the protein.
+- The surface opacity slider and a surface colour change now take effect at once. Both repainted
+  through a call that silently did nothing, so the picture only caught up after some other action
+  forced a full redraw.
+- The surface on/off switch, the cut switch, the wheel mode and a new Show filter are saved with the
+  rest of the display settings and come back after a restart.
+- New Show filter: Everything, Ligand + the residues it touches, or Pocket only. It changes the view
+  only: nothing is docked again and the saved pose is untouched.
+- A display value the program cannot use is now reported in the Display panel, and the panel goes back
+  to the value that is really stored instead of showing something that was never saved.
+- One unusable value in the settings file no longer throws away every other display setting: that one
+  value falls back to its default and the panel says which value it was.
+- A save that carries only a few display values no longer resets the rest of them to their defaults.
+
 ## 2.5.5 (Muse edition)
 - Check for updates no longer depends on api.github.com alone. When GitHub refuses the API
   request, whether that is the 60-an-hour limit on a shared address or the API being blocked on
