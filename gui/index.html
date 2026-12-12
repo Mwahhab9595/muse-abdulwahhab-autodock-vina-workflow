@@ -309,6 +309,45 @@ html[data-theme="light"] .btn.ghost:hover{background:#e6f0f4;border-color:#2a9db
 html[data-theme="light"] .pill{background:#ffffff;border-color:#c3d4e4;color:#33507c}
 html[data-theme="light"] .pill.on{background:#17738c;color:#fff}
 html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#ffffff;border-color:#d3dee9}
+
+/* ---- display panel polish (2.5.7): presets, one "what is shown" block, Advanced sections ---- */
+.presets{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:2px 0 8px}
+.presets .plabel{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#7dd3fc;font-weight:800}
+.chip{background:var(--card2);border:1px solid var(--line);color:var(--tx);border-radius:999px;padding:4px 11px;font:inherit;font-size:11px;font-weight:600;cursor:pointer}
+.chip:hover{border-color:var(--ac);color:#fff}
+.chip.on{background:linear-gradient(135deg,#06b6d4,#6366f1);border-color:#a5f3fc99;color:#fff}
+.disp .group{border:1px solid var(--line);border-radius:12px;padding:7px 9px;margin:0 0 8px;background:#0b142a}
+.grouplabel{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#7dd3fc;font-weight:800;margin:0 0 5px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#0a1430;max-width:100%}
+.seg span{padding:4px 9px;font-size:10.5px;color:var(--mut);border-right:1px solid var(--line);cursor:pointer;white-space:nowrap}
+.seg span:last-child{border-right:0}
+.seg span.on{background:#12233f;color:#fff;font-weight:700}
+.chkrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chk{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:#0a1430;font-size:10.5px;color:#c9d9ec;cursor:pointer;margin:0;font-weight:500}
+.chk.on{border-color:#2a9db8;background:#0f2a3d;color:#eaf6ff}
+.chk input[type=checkbox]{width:auto;margin:0;accent-color:#22d3ee}
+details.adv{border:1px solid var(--line);border-radius:12px;background:#0b142a;margin:8px 0 0}
+details.adv>summary{padding:7px 9px;font-size:11px;color:var(--mut);font-weight:600;cursor:pointer;list-style:none}
+details.adv>summary::-webkit-details-marker{display:none}
+details.adv>summary:before{content:"\25B8";margin-right:6px;color:#7dd3fc}
+details.adv[open]>summary:before{content:"\25BE"}
+details.adv .advbody{padding:0 9px 9px}
+details.adv .grouplabel{margin-top:6px}
+#d2panel .dispgrid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+#dispbox .dispgrid{grid-template-columns:repeat(auto-fill,minmax(158px,1fr))}
+.updrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 0;padding:10px 12px;border:1px solid #2a9db866;border-radius:12px;background:#0c1c30}
+.updstate{font-size:12px;color:var(--mut)}
+.updstate b{color:#7ee2b8}
+html[data-theme="light"] .disp .group,html[data-theme="light"] details.adv{background:#f4f7fc}
+html[data-theme="light"] .grouplabel{color:#0e6f8c}
+html[data-theme="light"] .chip{background:#fff;color:#334155;border-color:#c3d4e4}
+html[data-theme="light"] .seg{background:#fff}
+html[data-theme="light"] .seg span{color:#5a6d85}
+html[data-theme="light"] .seg span.on{background:#e2ebf3;color:#12233f}
+html[data-theme="light"] .chk{background:#fff;color:#334155;border-color:#c3d4e4}
+html[data-theme="light"] .chk.on{background:#e6f0f4;border-color:#2a9db8;color:#0e2a47}
+html[data-theme="light"] .updrow{background:#eef6fb;border-color:#9fc4d8}
+html[data-theme="light"] .updstate b{color:#1c7a52}
 </style></head><body>
 <header><div class="logo"><img src="/icon.png" alt="Abdulwahhab Vina Workflow icon"></div><div><h1>Abdulwahhab Vina Workflow</h1><small>Validated AutoDock Vina docking | runs entirely on your computer | <span id="verlbl"></span></small></div></header>
 <div class="app">
@@ -418,85 +457,100 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
  <div class="pillbar wide" id="poselist"></div>
  <div class="grid2 results-grid" style="margin-top:8px">
   <div><h2>3D interaction diagram</h2><div style="position:relative"><div id="v5" class="viewer"></div><div id="clipbadge" class="clipbadge">Cut 1.5 &Aring;</div></div><div class="legend" id="leg5"></div>
-   <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><label style="margin:0;display:flex;gap:6px;align-items:center;font-size:11.5px"><input type="checkbox" id="pnglegend" data-dchk="legend" style="width:auto" checked>with colour legend</label><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button><label style="margin:0 0 0 auto;display:flex;gap:6px;align-items:center;font-size:11.5px">Wheel:<select id="wheelmode" style="width:auto;margin-left:4px"><option value="cut">Cut</option><option value="zoom">Zoom</option></select></label></div> <div class="disp compact" id="dispbox">
+   <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><label style="margin:0;display:flex;gap:6px;align-items:center;font-size:11.5px"><input type="checkbox" id="pnglegend" data-dchk="legend" style="width:auto" checked>with colour legend</label><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button></div> <div class="disp compact" id="dispbox">
   <div class="disphead"><b>Display</b><span class="note" style="margin:0">changes the 3D view only; nothing is docked again</span><button class="btn ghost" id="dispreset" type="button" style="margin-left:auto">Reset to defaults</button></div>
+  <div class="presets"><span class="plabel">Presets</span><button type="button" class="chip" data-d3p="default">Default</button><button type="button" class="chip" data-d3p="publication">Publication</button><button type="button" class="chip" data-d3p="presentation">Presentation</button><button type="button" class="chip" data-d3p="print">Print</button></div>
+  <div class="group">
+   <p class="grouplabel">What is shown</p>
+   <div class="seg" id="vmseg"><span data-vm="all" class="on">Everything</span><span data-vm="ligand">Ligand + contacts</span><span data-vm="pocket">Pocket only</span></div>
+   <div class="chkrow">
+    <label class="chk on"><input type="checkbox" data-dchk="showprot" style="width:auto">Protein</label>
+    <label class="chk on"><input type="checkbox" data-dchk="showlig" style="width:auto">Ligand</label>
+    <label class="chk on"><input type="checkbox" data-dchk="showinter" style="width:auto">Interactions</label>
+    <label class="chk on"><input type="checkbox" data-dchk="showhydrogens" style="width:auto">Ligand + protein H</label>
+   </div>
+  </div>
   <div class="dispgrid">
    <div><label>Protein style</label><select data-d="pstyle"><option value="cartoon">Cartoon</option><option value="sticks">Sticks</option><option value="lines">Wireframe (lines)</option><option value="hidden">Hidden</option></select></div>
    <div><label>Protein colour</label><select data-d="pcolor"><option value="element">Default (single tone)</option><option value="residue">By residue type</option><option value="chain">By chain</option><option value="single">One colour I pick</option></select></div>
-   <div id="pcolor1wrap"><label>Protein colour</label><input type="color" data-d="pcolor1" value="#93a3c9"></div>
    <div><label>Ligand style</label><select data-d="lstyle"><option value="sticks">Sticks</option><option value="ball">Ball and stick</option><option value="spheres">Spheres</option><option value="lines">Lines</option></select></div>
    <div><label>Ligand colour (whole ligand)</label><select data-d="lcarbon"><option value="green">Green (default)</option><option value="white">White</option><option value="cyan">Cyan</option><option value="magenta">Magenta</option><option value="yellow">Yellow</option><option value="orange">Orange</option><option value="purple">Purple</option><option value="blue">Blue</option></select></div>
-   <div><label>Ligand colouring</label><select data-d="lcolormode"><option value="all">Chosen colour for whole ligand</option><option value="element">Carbon chosen; heteroatoms by element</option><option value="cpk">By element (CPK: carbon grey)</option></select></div>
-   <div><label>Show</label><select data-d="viewmode"><option value="all">Everything</option><option value="ligand">Ligand + the residues it touches</option><option value="pocket">Pocket only</option></select></div>
    <div><label>Background</label><select data-d="bg"><option value="navy">Dark navy (default)</option><option value="white">White</option><option value="grey">Light grey</option><option value="custom">One colour I pick</option></select></div>
-   <div id="bgcolorwrap"><label>Background colour</label><input type="color" data-d="bgcolor" value="#0a0f1e"></div>
+   <div><label>Surface</label><div class="chkrow" style="margin-top:2px"><label class="chk on"><input type="checkbox" id="surf" data-dchk="showsurf" style="width:auto">on</label><label class="chk on"><input type="checkbox" id="cut" data-dchk="cutfront" style="width:auto">cut front</label></div></div>
    <div><label>Residue labels</label><select data-d="labels"><option value="on">Shown</option><option value="off">Hidden</option></select></div>
    <div><label>Distance labels</label><select data-d="distlabels"><option value="on">Shown</option><option value="off">Hidden</option></select></div>
-   <div><label>Show / hide</label><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-    <label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" data-dchk="showprot" style="width:auto" checked>protein</label>
-    <label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" data-dchk="showlig" style="width:auto" checked>ligand</label>
-    <label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" data-dchk="showinter" style="width:auto" checked>interactions</label>
-    <label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" data-dchk="showhydrogens" style="width:auto" checked>ligand hydrogens + protein</label></div></div>
-   <div><label>Surface</label><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" id="surf" data-dchk="showsurf" style="width:auto" checked>on</label><label style="margin:0;display:flex;gap:5px;align-items:center;font-size:11px"><input type="checkbox" id="cut" data-dchk="cutfront" style="width:auto" checked>cut front</label></div></div>
-   <div><label>Surface type</label><select data-d="surftype"><option value="vdw">Molecular (VDW)</option><option value="ms">Smooth molecular (MS)</option><option value="sas">Solvent accessible (SAS)</option><option value="ses">Solvent excluded (SES)</option></select></div>
-   <div><label>Surface colour</label><input type="color" data-d="surfcolor" value="#9fb4ff"></div>
-   <div><label>Surface colouring</label><select data-d="surfbyres"><option value="off">One colour</option><option value="on">By pocket residue</option></select></div>
-   <div><label>Surface opacity <span id="opv">38%</span></label><input type="range" min="0" max="100" step="5" data-d="surfopacity" value="38"></div>
-   <div><label>Pocket distance <span id="pkv">contacts only</span></label><input type="range" min="0" max="24" step="1" data-d="pocket" value="0"><div class="note" style="margin:4px 0 0">How far around the ligand residues are drawn. 0 = only the residues that touch it.</div></div>
-   <div><label>Cut away the front of the surface <span id="cdv">1.5 Å</span></label><input type="range" min="0" max="30" step="0.5" data-d="cutdepth" value="1.5"><div class="note" style="margin:4px 0 0">How much of the pocket surface in front of the ligand is cut away: 0 keeps it closed, 8 opens it wide. Needs "pocket surface" ticked.</div></div>
-   <div id="dismsg" class="note" style="grid-column:1/-1;margin:2px 0 0"></div>
   </div>
+  <details class="adv" id="d3adv"><summary>Advanced (surface, pocket distance, custom colours)</summary><div class="advbody">
+   <div class="dispgrid">
+    <div><label>Ligand colouring</label><select data-d="lcolormode"><option value="all">Chosen colour for whole ligand</option><option value="element">Carbon chosen; heteroatoms by element</option><option value="cpk">By element (CPK: carbon grey)</option></select></div>
+    <div><label>Surface type</label><select data-d="surftype"><option value="vdw">Molecular (VDW)</option><option value="ms">Smooth molecular (MS)</option><option value="sas">Solvent accessible (SAS)</option><option value="ses">Solvent excluded (SES)</option></select></div>
+    <div><label>Surface colour</label><input type="color" data-d="surfcolor" value="#9fb4ff"></div>
+    <div><label>Surface colouring</label><select data-d="surfbyres"><option value="off">One colour</option><option value="on">By pocket residue</option></select></div>
+    <div><label>Surface opacity <span id="opv">38%</span></label><input type="range" min="0" max="100" step="5" data-d="surfopacity" value="38"></div>
+    <div><label>Pocket distance <span id="pkv">contacts only</span></label><input type="range" min="0" max="24" step="1" data-d="pocket" value="0"><div class="note" style="margin:4px 0 0">How far around the ligand residues are drawn. 0 = only the residues that touch it.</div></div>
+    <div><label>Cut away the front of the surface <span id="cdv">1.5 Å</span></label><input type="range" min="0" max="30" step="0.5" data-d="cutdepth" value="1.5"><div class="note" style="margin:4px 0 0">How much of the pocket surface in front of the ligand is cut away: 0 keeps it closed, 8 opens it wide. Needs "pocket surface" ticked.</div></div>
+    <div id="pcolor1wrap"><label>Protein colour</label><input type="color" data-d="pcolor1" value="#93a3c9"></div>
+    <div id="bgcolorwrap"><label>Background colour</label><input type="color" data-d="bgcolor" value="#0a0f1e"></div>
+    <div><label>Wheel</label><select id="wheelmode"><option value="cut">Cut</option><option value="zoom">Zoom</option></select></div>
+   </div>
+  </div></details>
+  <div id="dismsg" class="note" style="margin:6px 0 0"></div>
  </div>
   </div>
   <div><h2>2D interaction diagram</h2><div class="svgbox" id="d2"><div class="note" style="padding:20px;color:#555">Select a compound.</div></div>
    <div style="margin-top:8px;display:flex;gap:8px"><button class="btn ghost" id="svgdl" type="button">Save diagram (SVG)</button><button class="btn ghost" id="pngdl" type="button">Save diagram (PNG)</button></div>
    <div id="d2panel" class="compact">
-    <div class="note" style="margin:0 0 6px">Diagram look (saved with your settings, same as the Display panel)</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+    <div class="presets"><span class="plabel">Presets</span><button type="button" class="chip" data-d2p="default">Default</button><button type="button" class="chip" data-d2p="publication">Publication</button><button type="button" class="chip" data-d2p="presentation">Presentation</button><button type="button" class="chip" data-d2p="print">Print</button></div>
+    <div class="group">
+     <p class="grouplabel">What is shown</p>
+     <div class="chkrow" style="margin-top:0">
+      <label class="chk on"><input type="checkbox" data-d2="rest" style="width:auto">Other pocket residues</label>
+      <label class="chk on"><input type="checkbox" data-d2="distlabels" style="width:auto">Distance labels</label>
+     </div>
+    </div>
+    <div class="dispgrid">
      <div><label>Diagram style</label><select data-d2="style"><option value="journal">Journal panel (one compound)</option><option value="classic">Classic circles</option></select></div>
      <div><label>Colour preset</label><select id="d2preset"><option value="journal">Journal green / pink / purple</option><option value="calm">Calm navy &amp; teal</option><option value="navy_gold">Navy &amp; gold</option><option value="sage">Sage garden</option><option value="slate_plum">Slate &amp; plum</option><option value="publication">Publication</option><option value="midnight_teal">Midnight teal</option><option value="custom">Custom</option></select></div>
      <div><label>Residue colours</label><select data-d2="rescolor"><option value="type">By residue type</option><option value="inter">By interaction type</option><option value="mono">One colour</option></select></div>
      <div><label>Background</label><select data-d2="bg"><option value="light">White</option><option value="dark">Dark</option></select></div>
-     <div style="min-width:150px"><label>Font size <span id="d2fv">100%</span></label><input type="range" min="0.8" max="1.4" step="0.05" data-d2="font" value="1"></div>
+     <div style="grid-column:1/-1"><label>Font size <span id="d2fv">100%</span></label><input type="range" min="0.8" max="1.4" step="0.05" data-d2="font" value="1"></div>
     </div>
-    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px">
-     <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-d2="rest" style="width:auto" checked>other pocket residues</label>
-     <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-d2="distlabels" style="width:auto" checked>distance labels</label>
-    </div>
-    <div class="note" style="margin:8px 0 2px">Text inside circles</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-     <div style="min-width:150px"><label>Circle text size <span id="d2lfv">100%</span></label><input type="range" min="0.6" max="1.8" step="0.05" data-d2="labelfont" value="1"></div>
-     <div><label>Name format</label><select data-d2="labelformat"><option value="title">Asp189</option><option value="upper">ASP189</option><option value="one">D189</option></select></div>
-     <div><label>Text colour</label><select data-d2="labelcolormode"><option value="auto">Auto contrast</option><option value="custom">One colour I pick</option></select></div>
-     <div><label>Picked text colour</label><input type="color" data-d2="labelcolorvalue" value="#12233f"></div>
-     <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-d2="labelbold" style="width:auto" checked><b>Bold circle text</b></label>
-    </div>
-    <div class="note" style="margin:8px 0 2px">Circles, lines &amp; distance text</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-     <div style="min-width:150px"><label>Circle size <span id="d2csv">100%</span></label><input type="range" min="0.5" max="2.2" step="0.05" data-d2="circlesize" value="1"></div>
-     <div style="min-width:150px"><label>Interaction line thickness <span id="d2lwv">2.0</span></label><input type="range" min="0.5" max="6" step="0.25" data-d2="linewidth" value="2"></div>
-     <div style="min-width:150px"><label>Distance text size <span id="d2dfv">100%</span></label><input type="range" min="0.6" max="2" step="0.05" data-d2="distfont" value="1"></div>
-     <div style="min-width:150px"><label>Distance text weight <span id="d2dwv">600</span></label><input type="range" min="300" max="900" step="100" data-d2="distweight" value="600"></div>
-     <div><label>Distance text colour</label><select data-d2="distcolormode"><option value="auto">By interaction</option><option value="custom">One colour I pick</option></select></div>
-     <div><label>Picked distance colour</label><input type="color" data-d2="distcolorvalue" value="#12233f"></div>
-    </div>
-    <div class="note" style="margin:8px 0 2px">Circles &amp; background</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
-     <div><label>Background</label><input type="color" data-d2c="bg" value="#fbfcfe"></div>
-     <div><label>Hydrophobic circles</label><input type="color" data-d2c="circle_hydrophobic" value="#f0b84a"></div>
-     <div><label>Polar circles</label><input type="color" data-d2c="circle_polar" value="#2db3a4"></div>
-     <div><label>Positive circles</label><input type="color" data-d2c="circle_positive" value="#4a90d9"></div>
-     <div><label>Negative circles</label><input type="color" data-d2c="circle_negative" value="#e85d4f"></div>
-     <div><label>Pocket / mono circles</label><input type="color" data-d2c="circle_pocket" value="#aebfd2"></div>
-     <div><label>Circle border</label><input type="color" data-d2c="circle_border" value="#33507c"></div>
-    </div>
-    <div class="note" style="margin:8px 0 2px">Interaction lines</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
-     <div><label>Hydrogen bond</label><input type="color" data-d2c="hbond" value="#0e7c86"></div>
-     <div><label>Hydrophobic</label><input type="color" data-d2c="hydrophobic" value="#b7791f"></div>
-     <div><label>Ionic</label><input type="color" data-d2c="ionic" value="#b3402e"></div>
-     <div><label>Pi stacking</label><input type="color" data-d2c="pi" value="#64748b"></div>
-    </div>
+    <details class="adv" id="d2adv"><summary>Advanced (text, circle sizes, every colour)</summary><div class="advbody">
+     <p class="grouplabel">Text inside circles</p>
+     <div class="dispgrid">
+      <div><label>Circle text size <span id="d2lfv">100%</span></label><input type="range" min="0.6" max="1.8" step="0.05" data-d2="labelfont" value="1"></div>
+      <div><label>Name format</label><select data-d2="labelformat"><option value="title">Asp189</option><option value="upper">ASP189</option><option value="one">D189</option></select></div>
+      <div><label>Text colour</label><select data-d2="labelcolormode"><option value="auto">Auto contrast</option><option value="custom">One colour I pick</option></select></div>
+      <div><label>Picked text colour</label><input type="color" data-d2="labelcolorvalue" value="#12233f"></div>
+     </div>
+     <div class="chkrow"><label class="chk on"><input type="checkbox" data-d2="labelbold" style="width:auto"><b>Bold circle text</b></label></div>
+     <p class="grouplabel">Circles, lines &amp; distance text</p>
+     <div class="dispgrid">
+      <div><label>Circle size <span id="d2csv">100%</span></label><input type="range" min="0.5" max="2.2" step="0.05" data-d2="circlesize" value="1"></div>
+      <div><label>Interaction line thickness <span id="d2lwv">2.0</span></label><input type="range" min="0.5" max="6" step="0.25" data-d2="linewidth" value="2"></div>
+      <div><label>Distance text size <span id="d2dfv">100%</span></label><input type="range" min="0.6" max="2" step="0.05" data-d2="distfont" value="1"></div>
+      <div><label>Distance text weight <span id="d2dwv">600</span></label><input type="range" min="300" max="900" step="100" data-d2="distweight" value="600"></div>
+      <div><label>Distance text colour</label><select data-d2="distcolormode"><option value="auto">By interaction</option><option value="custom">One colour I pick</option></select></div>
+      <div><label>Picked distance colour</label><input type="color" data-d2="distcolorvalue" value="#12233f"></div>
+     </div>
+     <p class="grouplabel">Circles &amp; background</p>
+     <div class="dispgrid">
+      <div><label>Background</label><input type="color" data-d2c="bg" value="#fbfcfe"></div>
+      <div><label>Hydrophobic circles</label><input type="color" data-d2c="circle_hydrophobic" value="#f0b84a"></div>
+      <div><label>Polar circles</label><input type="color" data-d2c="circle_polar" value="#2db3a4"></div>
+      <div><label>Positive circles</label><input type="color" data-d2c="circle_positive" value="#4a90d9"></div>
+      <div><label>Negative circles</label><input type="color" data-d2c="circle_negative" value="#e85d4f"></div>
+      <div><label>Pocket / mono circles</label><input type="color" data-d2c="circle_pocket" value="#aebfd2"></div>
+      <div><label>Circle border</label><input type="color" data-d2c="circle_border" value="#33507c"></div>
+     </div>
+     <p class="grouplabel">Interaction lines</p>
+     <div class="dispgrid">
+      <div><label>Hydrogen bond</label><input type="color" data-d2c="hbond" value="#0e7c86"></div>
+      <div><label>Hydrophobic</label><input type="color" data-d2c="hydrophobic" value="#b7791f"></div>
+      <div><label>Ionic</label><input type="color" data-d2c="ionic" value="#b3402e"></div>
+      <div><label>Pi stacking</label><input type="color" data-d2c="pi" value="#64748b"></div>
+     </div>
+    </div></details>
     <button class="btn ghost" id="d2reset" type="button" style="margin-top:8px">Reset diagram look</button>
    </div>
    <div class="note">The 2D ligand orientation is fixed for every pose because it is a structure depiction, not the 3D pose orientation. Residues, interactions and distances do change with the selected pose.</div><div class="note" id="inote"></div></div>
@@ -576,11 +630,15 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
  <h2 style="margin-top:20px">Docking</h2><div class="setgrid" id="setgrid"></div>
  <div style="margin-top:14px;display:flex;gap:8px"><button class="btn" id="saveset">Save settings</button><button class="btn ghost" id="resetset">Restore defaults</button></div>
  <div id="setmsg" class="note"></div>
- <h2 style="margin-top:22px">Updates</h2><div class="note">Updates are manual only. Nothing is checked when the app opens. Press Check for updates when you want; if a signed update is available, Install update now downloads it, verifies its digital signature, closes the app, replaces itself, and reopens. Settings and results are kept.</div>
- <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="upd" type="button">Check for updates</button><button class="btn hide" id="updinstall" type="button">Install update now</button></div><div id="updres" class="note"></div><div id="updprog" class="hide"><div class="bar"><i id="updbar"></i></div><div class="note" id="updprogtxt" style="margin-top:2px"></div></div>
 </div></section>
 
-<section class="page hide guide" id="pa"><div class="card"><h2>About</h2><div id="aboutbody" class="note">Loading...</div></div></section>
+<section class="page hide guide" id="pa"><div class="card"><h2>About</h2>
+ <div id="aboutver" class="note">Loading...</div>
+ <div class="updrow"><button class="btn ghost" id="upd" type="button">Check for updates</button><button class="btn hide" id="updinstall" type="button">Install update now</button><span class="updstate" id="updstate">Last checked: never.</span></div>
+ <div class="note" style="margin:6px 0 0">Updates are manual only. Nothing is checked when the app opens. When a signed update is available, Install update now downloads it, verifies its digital signature, closes the app, replaces itself, and reopens. Settings and results are kept.</div>
+ <div id="updres" class="note"></div><div id="updprog" class="hide"><div class="bar"><i id="updbar"></i></div><div class="note" id="updprogtxt" style="margin-top:2px"></div></div>
+ <div id="abouttext" class="note" style="margin-top:16px"></div>
+</div></section>
 </main></div>
 <script src="/vendor/3Dmol-min.js"></script>
 <script>
@@ -616,7 +674,7 @@ function d2Sync(){
   const pr=$('d2preset');if(pr)pr.value=D2.preset||'calm';
   $('d2fv').textContent=Math.round((+D2.font||1)*100)+'%';
   const lf=$('d2lfv');if(lf)lf.textContent=Math.round((+D2.labelfont||1)*100)+'%';
-  const cs=$('d2csv');if(cs)cs.textContent=Math.round((+D2.circlesize||1)*100)+'%';const lw=$('d2lwv');if(lw)lw.textContent=(+D2.linewidth||2).toFixed(2).replace(/0+$/,'').replace(/\.$/,'.0');const df=$('d2dfv');if(df)df.textContent=Math.round((+D2.distfont||1)*100)+'%';const dw=$('d2dwv');if(dw)dw.textContent=D2.distweight||600}
+  const cs=$('d2csv');if(cs)cs.textContent=Math.round((+D2.circlesize||1)*100)+'%';const lw=$('d2lwv');if(lw)lw.textContent=(+D2.linewidth||2).toFixed(2).replace(/0+$/,'').replace(/\.$/,'.0');const df=$('d2dfv');if(df)df.textContent=Math.round((+D2.distfont||1)*100)+'%';const dw=$('d2dwv');if(dw)dw.textContent=D2.distweight||600;syncD2Chips()}
 let __d2=null,__d2tok=0;
 function d2Apply(){clearTimeout(__d2);__d2=setTimeout(()=>{
   const dg={style:D2.style,preset:D2.preset,rescolor:D2.rescolor,bg:D2.bg,font:D2.font,rest:D2.rest,distlabels:D2.distlabels,labelfont:D2.labelfont,labelbold:D2.labelbold,labelformat:D2.labelformat,labelcolormode:D2.labelcolormode,labelcolorvalue:D2.labelcolorvalue,circlesize:D2.circlesize,linewidth:D2.linewidth,distfont:D2.distfont,distweight:D2.distweight,distcolormode:D2.distcolormode,distcolorvalue:D2.distcolorvalue};
@@ -1225,7 +1283,9 @@ function dispSync(){
   if($('wheelmode'))$('wheelmode').value=DISP.wheelmode||'cut';
   document.querySelectorAll('[data-dchk]').forEach(e=>{e.checked=DISP[e.dataset.dchk]!=='off'});
   $('pcolor1wrap').classList.toggle('hide',DISP.pcolor!=='single');
-  $('bgcolorwrap').classList.toggle('hide',DISP.bg!=='custom')}
+  $('bgcolorwrap').classList.toggle('hide',DISP.bg!=='custom');
+  document.querySelectorAll('[data-dchk]').forEach(e=>{const c=e.closest('.chk');if(c)c.classList.toggle('on',e.checked)});
+  syncVmSeg();syncD3Chips()}
 function surfOn(){return DISP.showsurf!=='off'}
 function cutOn(){return DISP.cutfront!=='off'}
 function dispNote(text,bad){const el=$('dismsg');if(!el)return;el.textContent=text||'';el.style.color=bad?'var(--bad)':'var(--ok)'}
@@ -1364,6 +1424,60 @@ $('surf').onchange=()=>{DISP.showsurf=$('surf').checked?'on':'off';saveDisplaySo
 $('cut').onchange=()=>{DISP.cutfront=$('cut').checked?'on':'off';saveDisplaySoon();if(!v5)return;applyClip(ligModel);v5.render()};
 if($('wheelmode'))$('wheelmode').onchange=()=>{DISP.wheelmode=$('wheelmode').value;saveDisplaySoon()};
 wheelGuard();
+
+// ---- presets (2.5.7) ---------------------------------------------------------------------
+// A preset is only a starting point: it writes every value of its own panel and nothing else, so
+// every control stays where it is and can be changed straight after. Nothing is hidden or removed.
+const D3PRESETS={
+ default:{pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',lcolormode:'all',
+   bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',
+   surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'on',cutdepth:1.5,
+   viewmode:'all',showsurf:'on',cutfront:'on'},
+ publication:{pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',lcolormode:'all',
+   bg:'white',bgcolor:'#ffffff',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',
+   surfopacity:45,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'on',cutdepth:1.5,
+   viewmode:'all',showsurf:'off',cutfront:'on'},
+ presentation:{pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'ball',lcarbon:'green',lcolormode:'all',
+   bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',
+   surfopacity:55,pocket:8,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'on',cutdepth:8,
+   viewmode:'all',showsurf:'on',cutfront:'on'},
+ print:{pstyle:'lines',pcolor:'element',pcolor1:'#4a5a78',lstyle:'sticks',lcarbon:'green',lcolormode:'all',
+   bg:'white',bgcolor:'#ffffff',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',
+   surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'on',cutdepth:1.5,
+   viewmode:'all',showsurf:'off',cutfront:'on'}};
+function syncD3Chips(){
+  document.querySelectorAll('[data-d3p]').forEach(b=>{const p=D3PRESETS[b.dataset.d3p];
+    b.classList.toggle('on',!!p&&Object.keys(p).every(k=>String(DISP[k])===String(p[k])))})}
+function applyD3Preset(k){const p=D3PRESETS[k];if(!p)return;
+  DISP=Object.assign({},DISP,p);dispSync();saveDisplay();dispRedraw()}
+document.querySelectorAll('[data-d3p]').forEach(b=>b.onclick=()=>applyD3Preset(b.dataset.d3p));
+// the "What is shown" switch writes the same setting the old Show dropdown wrote
+function syncVmSeg(){const seg=$('vmseg');if(!seg)return;
+  seg.querySelectorAll('[data-vm]').forEach(e=>e.classList.toggle('on',e.dataset.vm===(DISP.viewmode||'all')))}
+document.querySelectorAll('#vmseg [data-vm]').forEach(e=>e.onclick=()=>{
+  DISP.viewmode=e.dataset.vm;dispSync();saveDisplaySoon();dispRedraw()});
+
+const D2KINDS={
+ default:{style:'journal',preset:'journal',rescolor:'inter',bg:'light',font:1,rest:'on',distlabels:'off',
+   labelfont:1,labelbold:'on',labelformat:'upper',labelcolormode:'auto',circlesize:1,linewidth:2,distfont:1,
+   distweight:600,distcolormode:'auto'},
+ publication:{style:'journal',preset:'publication',rescolor:'type',bg:'light',font:1.05,rest:'on',distlabels:'on',
+   labelfont:1,labelbold:'on',labelformat:'upper',labelcolormode:'auto',circlesize:1,linewidth:2.5,distfont:1,
+   distweight:600,distcolormode:'auto'},
+ presentation:{style:'journal',preset:'calm',rescolor:'inter',bg:'dark',font:1.25,rest:'on',distlabels:'on',
+   labelfont:1.15,labelbold:'on',labelformat:'upper',labelcolormode:'auto',circlesize:1.15,linewidth:3,distfont:1.1,
+   distweight:700,distcolormode:'auto'},
+ print:{style:'classic',preset:'publication',rescolor:'mono',bg:'light',font:1,rest:'on',distlabels:'on',
+   labelfont:1,labelbold:'on',labelformat:'upper',labelcolormode:'auto',circlesize:1,linewidth:2,distfont:1,
+   distweight:600,distcolormode:'auto'}};
+function syncD2Chips(){
+  document.querySelectorAll('[data-d2p]').forEach(b=>{const p=D2KINDS[b.dataset.d2p];
+    b.classList.toggle('on',!!p&&Object.keys(p).every(k=>String(D2[k])===String(p[k])))})}
+function applyD2Kind(k){const p=D2KINDS[k];if(!p)return;
+  Object.assign(D2,p);
+  const pal=D2PRESETS[p.preset];if(pal){D2.bg=pal.bg;D2.col=Object.assign({},pal.col)}
+  d2Sync();d2Apply()}
+document.querySelectorAll('[data-d2p]').forEach(b=>b.onclick=()=>applyD2Kind(b.dataset.d2p));
 function mdInline(s){return esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`(.+?)`/g,'<code>$1</code>')}
 function mdToHtml(md){
   const out=[];let tbl=[];
@@ -1487,9 +1601,30 @@ $('saveset').onclick=async()=>{const b={};document.querySelectorAll('[data-s]').
   if(ok){applyTheme(b.theme);if(j.settings){DISP=Object.assign({},DISPDEF,j.settings.display||{});dispSync()}}
   $('setmsg').innerHTML=ok?'<span style="color:var(--ok)">Saved.</span>':'<span style="color:var(--bad)">'+esc(j.error)+'</span>'};
 $('resetset').onclick=async()=>{const {j}=await J('/api/settings');await J('/api/settings',j.defaults);applyTheme('dark');DISP=Object.assign({},DISPDEF);dispSync();loadSettings();$('setmsg').textContent='Defaults restored.'};
+// The state next to the button, in words: when it was last checked and what came back. Kept in
+// localStorage so reopening the program does not pretend a check happened that did not.
+const UPD_KEY='avw_update_state';
+function readUpdState(){try{return JSON.parse(localStorage.getItem(UPD_KEY)||'null')}catch(e){return null}}
+function writeUpdState(st){try{localStorage.setItem(UPD_KEY,JSON.stringify(st))}catch(e){}}
+function fmtWhen(iso){if(!iso)return 'never';const d=new Date(iso);if(isNaN(d.getTime()))return 'never';
+  const t=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  return d.toDateString()===new Date().toDateString()?('today, '+t):(d.toLocaleDateString()+' '+t)}
+function renderUpdState(st){
+  const el=$('updstate');if(!el)return;
+  if(!st||!st.at){el.innerHTML='Last checked: never.';return}
+  const when=esc(fmtWhen(st.at));
+  if(st.error){el.innerHTML='Last checked: '+when+' &nbsp;|&nbsp; Could not check: '+esc(st.error);return}
+  if(st.newer){el.innerHTML='Last checked: '+when+' &nbsp;|&nbsp; New version <b style="color:var(--warn)">'+esc(st.latest||'')+'</b> is available'+(st.current?' (you have '+esc(st.current)+')':'')+'.';return}
+  el.innerHTML='Last checked: '+when+' &nbsp;|&nbsp; <b>You are on the latest version'+(st.latest?' ('+esc(st.latest)+')':'')+'.</b>'}
 async function checkUpdates(showLatest){
   const {j}=await J('/api/update-check');
-  if(j.error){if(showLatest)$('updres').textContent=j.error+' You have version '+(j.current||'')+'.';return j}
+  if(j.error){
+    const st={at:new Date().toISOString(),current:j.current||'',error:j.error};
+    writeUpdState(st);renderUpdState(st);
+    if(showLatest)$('updres').textContent=j.error+' You have version '+(j.current||'')+'.';
+    return j}
+  const st={at:new Date().toISOString(),current:j.current||'',latest:j.latest||'',newer:!!j.newer};
+  writeUpdState(st);renderUpdState(st);
   if(j.newer){
     $('updres').innerHTML='New version <b>'+esc(j.latest)+'</b> is available (you have '+esc(j.current)+'). '+(j.can_install?'Press Install update now: the app will download it, verify its digital signature, close, replace itself, and reopen. Settings and results are kept.':'Download it from the release page.')+' <a href="'+esc(j.url)+'" target="_blank" rel="noopener" style="color:var(--ac)">Release page</a>'+(j.notes?'<pre>'+esc(j.notes)+'</pre>':'');
     $('updinstall').classList.toggle('hide',!j.can_install);
@@ -1526,7 +1661,9 @@ $('updinstall').onclick=async()=>{
   if(!ok)$('updinstall').disabled=false;
 };
 async function loadAbout(){const {j}=await J('/api/about');
-  $('aboutbody').innerHTML=`<p><b>${esc(j.app)}</b> version ${esc(j.version)}<br>Vina: ${esc(j.vina)}<br>Python ${esc(j.python)}; `+Object.entries(j.libs||{}).map(([k,v])=>esc(k)+' '+esc(v)).join(', ')+`</p><pre style="max-height:none">${esc(j.about_md)}</pre>`}
+  $('aboutver').innerHTML=`<p style="margin:0 0 3px;color:var(--tx);font-size:14px"><b>${esc(j.app)}</b> version ${esc(j.version)}</p><p style="margin:0">Vina: ${esc(j.vina)}</p><p style="margin:0">Python ${esc(j.python)}; `+Object.entries(j.libs||{}).map(([k,v])=>esc(k)+' '+esc(v)).join(', ')+`</p>`;
+  $('abouttext').innerHTML=`<pre style="max-height:none">${esc(j.about_md)}</pre>`;
+  renderUpdState(readUpdState())}
 J('/api/about').then(r=>$('verlbl').textContent='v'+r.j.version);
 J('/api/settings').then(r=>{if(!r.ok)return;const st=r.j.settings||{};
   DISP=Object.assign({},DISPDEF,st.display||{});applyTheme(st.theme);dispSync();
