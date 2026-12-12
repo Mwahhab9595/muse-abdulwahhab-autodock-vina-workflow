@@ -609,7 +609,56 @@ def _kekulized_depiction(m2, pos3=None):
     return out
 
 
-def diagram_svg(mol, prot_lines, title="", opts=None):
+def _declared_stereo_atoms(mol, smiles):
+    """Pose atom indices whose tetrahedral stereo the ligand input actually declared.
+
+    Our rule, and it is a rule of this program rather than of RDKit: stereo counts as declared
+    only when the SMILES that was actually docked carries it, i.e. that atom is marked @ or @@
+    in the input. Everything else the pose shows is derived by RDKit from the 3D coordinates,
+    and on a symmetric cage (a 1-adamantyl group, for example) those tags are meaningless: the
+    bridgehead carbons are equivalent and there is no stereocentre there at all. RDKit's drawing
+    then invents an explicit H with a wedge on each of them, which is what the diagram used to
+    show. Tags that were never declared are dropped before drawing, so the invented H disappears,
+    while a ligand whose input really does fix a stereocentre keeps its wedge.
+
+    Returns the set of pose atom indices to keep, or None when there is no input record to judge
+    by; in that case the caller leaves the tags alone instead of guessing them away."""
+    from rdkit import Chem
+    smi = (smiles or "").strip()
+    if not smi:
+        return None
+    ref = Chem.MolFromSmiles(smi)
+    if ref is None:
+        return None
+    declared = [a.GetIdx() for a in ref.GetAtoms()
+                if a.GetChiralTag() in (Chem.ChiralType.CHI_TETRAHEDRAL_CW, Chem.ChiralType.CHI_TETRAHEDRAL_CCW)]
+    if not declared:
+        return set()          # the input declared no stereo at all: drop every 3D-derived tag
+    try:
+        match = mol.GetSubstructMatch(ref)
+    except Exception:
+        match = ()
+    if not match or len(match) != ref.GetNumAtoms():
+        return None           # cannot line the input up with the pose: leave it alone
+    return {match[i] for i in declared}
+
+
+def _stereo_for_drawing(m2, declared_smiles):
+    """Clear the tetrahedral tags the ligand input never declared (see _declared_stereo_atoms)."""
+    from rdkit import Chem
+    keep = _declared_stereo_atoms(m2, declared_smiles)
+    if keep is None:
+        return m2
+    out = Chem.Mol(m2)
+    dropped = 0
+    for a in out.GetAtoms():
+        if a.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED and a.GetIdx() not in keep:
+            a.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+            dropped += 1
+    return out
+
+
+def diagram_svg(mol, prot_lines, title="", opts=None, declared_smiles=None):
     """2D interaction diagram.
 
     Residues are placed by projecting their real pocket coordinates into the ligand plane.
@@ -661,6 +710,9 @@ def diagram_svg(mol, prot_lines, title="", opts=None):
     inter = detect_interactions(mol, prot_lines)
     pocket = pocket_residues(mol, prot_lines, 5.5)
     m2 = _kekulized_depiction(_depiction_2d(mol), mol.GetConformer().GetPositions())
+    # Only stereo the input declared survives; a tag RDKit read off the 3D pose coordinates is
+    # dropped here, which is what stops the invented H on cage atoms (see _declared_stereo_atoms).
+    m2 = _stereo_for_drawing(m2, declared_smiles)
     W, H = 1100, 860
     # the title at the top and the legend at the bottom are part of the picture, so no label may be
     # placed where they are: the usable area starts below the title and stops above the legend
