@@ -400,7 +400,7 @@ def test_whole_ligand_colour_and_fixed_2d_orientation_note():
     assert "By element (CPK: carbon grey)" in html
     assert "C:'#909090'" in html and "O:'#ff0d0d'" in html and "N:'#3050f8'" in html
     assert "if(DISP.lcolormode==='cpk')return ELCOL[el]" in html
-    assert 'data-dchk="showhydrogens"' in html and "ligand hydrogens" in html
+    assert 'data-dchk="showhydrogens"' in html and "Ligand + protein H" in html
     assert "showhydrogens:'on'" in html
     assert "const visible=a=>DISP.showhydrogens!=='off'||(a.elem||'C')!=='H'" in html
     assert "2D ligand orientation is fixed for every pose" in html
@@ -422,3 +422,51 @@ def test_header_and_favicon_use_app_icon():
     assert '<div class="logo"><img src="/icon.png" alt="Abdulwahhab Vina Workflow icon"></div>' in html
     assert '.logo img{width:100%;height:100%;display:block;object-fit:contain' in html
     assert os.path.isfile(os.path.join(here, "assets", "icon.png"))
+
+
+# --- stereo the input never declared must not be drawn (invented H on cage atoms) -----------
+def _cage_pose(smi):
+    """A molecule read back from a 3D mol block, the way a docked pose reaches the diagram."""
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+    m = Chem.AddHs(Chem.MolFromSmiles(smi))
+    ps = AllChem.ETKDGv3(); ps.randomSeed = 0xf00d
+    AllChem.EmbedMolecule(m, ps)
+    return Chem.MolFromMolBlock(Chem.MolToMolBlock(m))
+
+
+def _prot():
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return [l for l in open(os.path.join(here, "examples", "3PTB.pdb")).read().splitlines()
+            if l.startswith("ATOM")]
+
+
+def test_cage_hydrogens_are_not_invented_when_the_input_declares_no_stereo():
+    from rdkit import Chem
+    mol = _cage_pose("NCC12CC3CC(CC(C3)C1)C2")      # 1-adamantyl amine: the cage has no stereocentre
+    assert [a.GetIdx() for a in mol.GetAtoms()
+            if a.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED], \
+        "RDKit is expected to read chiral tags off the 3D pose coordinates"
+    # the docked SMILES carries no @, so nothing about this cage is declared stereo
+    assert A._declared_stereo_atoms(mol, "NCC12CC3CC(CC(C3)C1)C2") == set()
+    drawn = A._stereo_for_drawing(mol, "NCC12CC3CC(CC(C3)C1)C2")
+    assert all(a.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED for a in drawn.GetAtoms())
+    svg, _ = A.diagram_svg(mol, _prot(), "cage", None, declared_smiles="NCC12CC3CC(CC(C3)C1)C2")
+    ET.fromstring(svg)
+    assert svg.count("class='atom-") == 3           # the amine nitrogen only: no invented H labels
+    # with no input record the old behaviour is kept rather than guessed away
+    svg_old, _ = A.diagram_svg(mol, _prot(), "cage", None)
+    assert svg_old.count("class='atom-") == 6       # the three added H are still drawn
+
+
+def test_declared_stereo_survives_the_rule():
+    from rdkit import Chem
+    mol = _cage_pose("C[C@H](N)C(=O)O")             # alanine, stereo declared in the input
+    assert A._declared_stereo_atoms(mol, "C[C@H](N)C(=O)O") == {1}
+    kept = A._stereo_for_drawing(mol, "C[C@H](N)C(=O)O")
+    assert [a.GetIdx() for a in kept.GetAtoms()
+            if a.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED] == [1]
+    # the mirror image is a different declaration but still declared
+    assert A._declared_stereo_atoms(mol, "C[C@@H](N)C(=O)O") == {1}
+    # no record at all: leave the tags alone
+    assert A._declared_stereo_atoms(mol, "") is None
