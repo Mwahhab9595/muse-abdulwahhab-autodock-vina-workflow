@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.5.7 (Muse edition)
+- The Display panel is regrouped so the everyday settings are the ones you see. Each of the two
+  panels (3D view, 2D diagram) keeps its own four presets (Default, Publication, Presentation,
+  Print) that set everything in that panel in one click and stay editable, one "What is shown"
+  block instead of the old Show dropdown plus a separate row of switches, and its own Advanced
+  section holding the rarely used settings. Nothing was removed and no setting was merged into
+  another: both panels still have every control they had, and each keeps its own reset.
+- The old Show dropdown is now a three-way switch inside "What is shown", next to the protein,
+  ligand, interactions and hydrogen switches it belongs with.
+- Check for updates moved from Settings to About, directly under the version line, and now says
+  what happened in words: when it last checked and whether you are on the latest version or a
+  newer one is available. Settings keeps Appearance and Docking.
+- The 2D diagram no longer invents hydrogens on cage atoms. RDKit reads tetrahedral chirality off
+  the 3D pose coordinates, and its drawing then adds an explicit H with a wedge on every
+  ring-fusion atom that carries one; on a symmetric cage such as a 1-adamantyl group those atoms
+  are equivalent and there is no stereocentre at all. The diagram now keeps stereo only where the
+  docked SMILES declared it (@ or @@), so the invented H and its wedge are gone while a real
+  stereocentre still keeps its wedge.
+
 ## 2.5.6 (Muse edition)
 - Hydrogens now actually appear. The 3D viewer was discarding every hydrogen while it read the
   structure, so the hydrogens switch had nothing to show and looked broken; the structure is now read
