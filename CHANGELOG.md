@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.4 (Muse edition)
+- New app icon: a 3D render of the protein pocket with the benzamidine ligand in it, taken from
+  the same complex the program validates itself on (3PTB with BEN). The mark now appears in three
+  places: the exe and the release files (multi-size .ico from 16 to 256, with a simplified drawing
+  at the smallest sizes), the window title bar, and the header inside the program.
+- The title-bar icon is now set explicitly on Windows instead of relying on the pywebview version,
+  so the title bar can no longer fall back to the Python icon.
+
 ## 2.5.3 (Muse edition)
 - ADME cards gain "Radar + data SVG/PNG" downloads: one image with the
   compound name, formula, radar-inside count, the bioavailability radar,

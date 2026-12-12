@@ -189,6 +189,31 @@ def _apply_window_state(win, st):
         print("could not restore the window state:", e, flush=True)
 
 
+def _set_windows_window_icon(win, ico):
+    """Windows shows the Python icon in the title bar unless the window is told otherwise.
+    pywebview 5 does it through webview.start(icon=...); this covers the versions where that
+    parameter is missing, and sets the small title-bar icon from the .ico as well."""
+    if os.name != "nt" or not os.path.isfile(ico):
+        return
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        try:
+            hwnd = int(win.native.Handle.ToInt64())
+        except Exception:
+            hwnd = user32.FindWindowW(None, "%s %s" % (vina_gui.version.APP_NAME, vina_gui.version.VERSION))
+        if not hwnd:
+            return
+        LR_LOADFROMFILE, IMAGE_ICON, WM_SETICON = 0x0010, 1, 0x0080
+        for which, metric in ((1, 11), (0, 49)):      # ICON_BIG / SM_CXICON, ICON_SMALL / SM_CXSMICON
+            size = user32.GetSystemMetrics(metric) or (32 if which else 16)
+            h = user32.LoadImageW(None, ico, IMAGE_ICON, size, size, LR_LOADFROMFILE)
+            if h:
+                user32.SendMessageW(hwnd, WM_SETICON, which, h)
+    except Exception as e:
+        print("could not set the window icon:", e, flush=True)
+
+
 def main():
     srv, port = vina_gui.make_server()
     url = f"http://localhost:{port}"
@@ -232,6 +257,7 @@ def main():
             def _after_start():
                 try:
                     _w = webview.windows[0]
+                    _set_windows_window_icon(_w, os.path.join(vina_gui.HERE, "assets", "avw.ico"))
                     _apply_window_state(_w, _st)
                     _w.events.closing += lambda: _save_win_state(_w)
                 except Exception as e:
