@@ -25,7 +25,8 @@ DISPLAY_DEFAULTS = {"pstyle": "cartoon", "pcolor": "element", "pcolor1": "#93a3c
                     "lstyle": "sticks", "lcarbon": "green", "lcolormode": "all",
                     "bg": "navy", "bgcolor": "#0a0f1e",
                     "labels": "on", "distlabels": "on", "surftype": "vdw", "surfcolor": "#9fb4ff", "surfbyres": "off", "surfopacity": 38, "showprot": "on", "showlig": "on", "showinter": "on", "showhydrogens": "on",
-                    "pocket": 0.0, "cutdepth": 1.5}
+                    "pocket": 0.0, "cutdepth": 1.5,
+                    "viewmode": "all", "showsurf": "on", "cutfront": "on", "wheelmode": "cut"}
 DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "pcolor": ("element", "residue", "chain", "single"),
                    "lstyle": ("sticks", "ball", "spheres", "lines"),
@@ -34,7 +35,8 @@ DISPLAY_CHOICES = {"pstyle": ("cartoon", "sticks", "lines", "hidden"),
                    "bg": ("navy", "white", "grey", "custom"),
                    "labels": ("on", "off"), "distlabels": ("on", "off"),
                    "showprot": ("on", "off"), "showlig": ("on", "off"), "showinter": ("on", "off"),
-                   "showhydrogens": ("on", "off")}
+                   "showhydrogens": ("on", "off"), "viewmode": ("all", "ligand", "pocket"),
+                   "showsurf": ("on", "off"), "cutfront": ("on", "off"), "wheelmode": ("cut", "zoom")}
 THEMES = ("dark", "light")
 DIAGRAM_PRESETS = ("journal", "calm", "navy_gold", "sage", "slate_plum", "publication", "midnight_teal", "custom")
 DIAGRAM_COLOR_KEYS = ("col_bg", "col_circle_hydrophobic", "col_circle_polar", "col_circle_positive",
@@ -151,37 +153,48 @@ def clean_diagram(v):
     return out
 
 
-def clean_display(v):
-    """Validate the 3D display settings. Anything unknown or out of range falls back to the default,
-    so an old or hand-edited settings file can never stop the program from starting."""
-    if not isinstance(v, dict): raise ValueError("Display settings must be a set of named values")
-    out = dict(DISPLAY_DEFAULTS)
+DISPLAY_PROBLEMS = []
+
+
+def clean_display(v, problems=None, base=None):
+    """Validate the 3D display settings. A value that is unknown, out of range or the wrong shape
+    keeps its default and is added to `problems`, so one bad value can no longer throw away every
+    other display setting the user chose."""
+    if not isinstance(v, dict):
+        if problems is not None: problems.append("The display settings in the settings file are not a set of named values.")
+        return dict(base or DISPLAY_DEFAULTS)
+    # Start from what is already stored (or the defaults), so a save that carries only a few keys
+    # cannot quietly reset every other display setting.
+    out = dict(base or DISPLAY_DEFAULTS)
     for k, val in v.items():
         if k not in DISPLAY_DEFAULTS: continue
-        if k in DISPLAY_CHOICES:
-            if val not in DISPLAY_CHOICES[k]:
-                raise ValueError("Display setting '%s' must be one of: %s" % (k, ", ".join(DISPLAY_CHOICES[k])))
-            out[k] = val
-        elif k in ("pcolor1", "bgcolor"):
-            c = str(val).strip().lower()
-            if not re.match(r"^#[0-9a-f]{6}$", c):
-                raise ValueError("Display setting '%s' must be a colour like #93a3c9" % k)
-            out[k] = c
-        elif k == "surfopacity":
-            try: n = int(float(val))
-            except Exception: raise ValueError("Display setting 'surfopacity' must be a number")
-            out[k] = max(10, min(100, n))
-        elif k == "pocket":
-            # 0 = draw only the residues that touch the ligand (the look before 1.4.0); otherwise the
-            # distance in A around the ligand that a residue may sit and still be drawn.
-            try: n = float(val)
-            except Exception: raise ValueError("Display setting 'pocket' must be a number")
-            n = max(0.0, min(15.0, n))
-            out[k] = 0.0 if n < 3.5 else round(n, 1)
-        elif k == "cutdepth":
-            try: n = float(val)
-            except Exception: raise ValueError("Display setting 'cutdepth' must be a number")
-            out[k] = round(max(0.0, min(30.0, n)), 1)
+        try:
+            if k in DISPLAY_CHOICES:
+                if val not in DISPLAY_CHOICES[k]:
+                    raise ValueError("Display setting '%s' must be one of: %s" % (k, ", ".join(DISPLAY_CHOICES[k])))
+                out[k] = val
+            elif k in ("pcolor1", "bgcolor", "surfcolor"):
+                c = str(val).strip().lower()
+                if not re.match(r"^#[0-9a-f]{6}$", c):
+                    raise ValueError("Display setting '%s' must be a colour like #93a3c9" % k)
+                out[k] = c
+            elif k == "surfopacity":
+                try: n = int(float(val))
+                except Exception: raise ValueError("Display setting 'surfopacity' must be a number")
+                out[k] = max(10, min(100, n))
+            elif k == "pocket":
+                # 0 = draw only the residues that touch the ligand (the look before 1.4.0); otherwise the
+                # distance in A around the ligand that a residue may sit and still be drawn.
+                try: n = float(val)
+                except Exception: raise ValueError("Display setting 'pocket' must be a number")
+                n = max(0.0, min(15.0, n))
+                out[k] = 0.0 if n < 3.5 else round(n, 1)
+            elif k == "cutdepth":
+                try: n = float(val)
+                except Exception: raise ValueError("Display setting 'cutdepth' must be a number")
+                out[k] = round(max(0.0, min(30.0, n)), 1)
+        except ValueError as e:
+            if problems is not None: problems.append(str(e))
     return out
 
 
@@ -189,8 +202,8 @@ def load_settings():
     s = dict(DEFAULTS)
     try: s.update(json.load(open(SETTINGS_FILE, encoding="utf-8")))
     except Exception: pass
-    try: s["display"] = clean_display(s.get("display") or {})
-    except Exception: s["display"] = dict(DISPLAY_DEFAULTS)
+    del DISPLAY_PROBLEMS[:]
+    s["display"] = clean_display(s.get("display") or {}, DISPLAY_PROBLEMS)
     try: s["diagram"] = clean_diagram(s.get("diagram") or {})
     except Exception: s["diagram"] = dict(DIAGRAM_DEFAULTS)
     try: s["radar"] = clean_radar(s.get("radar") or {})
@@ -226,7 +239,8 @@ def save_settings(p):
         if k not in p: continue
         v = p[k]
         if k == "display":
-            s[k] = clean_display(v); continue
+            del DISPLAY_PROBLEMS[:]
+            s[k] = clean_display(v, DISPLAY_PROBLEMS, base=s.get("display")); continue
         if k == "diagram":
             s[k] = clean_diagram(v); continue
         if k == "radar":
@@ -910,7 +924,10 @@ class H(BaseHTTPRequestHandler):
                 if os.path.isfile(f): return self._send(200, open(f, "rb").read(), "application/javascript")
             if u.path == "/api/example":
                 return self._send(200, {"library": open(os.path.join(HERE, "examples", "trypsin_library.csv"), encoding="utf-8").read()})
-            if u.path == "/api/settings": return self._send(200, {"settings": load_settings(), "defaults": DEFAULTS, "limits": LIMITS})
+            if u.path == "/api/settings":
+                st = load_settings()
+                return self._send(200, {"settings": st, "defaults": DEFAULTS, "limits": LIMITS,
+                                        "display_problems": list(DISPLAY_PROBLEMS)})
             if u.path == "/api/about": return self._send(200, about())
             if u.path == "/api/update-check": return self._send(200, check_update())
             if u.path == "/api/update-progress": return self._send(200, update_progress())
@@ -994,7 +1011,9 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/ligands": return self._send(200, api_ligands(p))
             if u.path == "/api/pockets": return self._send(200, api_pockets(p))
             if u.path == "/api/box": return self._send(200, api_box(p))
-            if u.path == "/api/settings": return self._send(200, {"settings": save_settings(p)})
+            if u.path == "/api/settings":
+                st = save_settings(p)
+                return self._send(200, {"settings": st, "display_problems": list(DISPLAY_PROBLEMS)})
             if u.path == "/api/cancel":
                 j = JOBS.get(p.get("id"))
                 mode = str(p.get("mode") or "soft").strip().lower()
