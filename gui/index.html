@@ -418,7 +418,7 @@ html[data-theme="light"] .kv div,html[data-theme="light"] .admecard{background:#
  <div class="pillbar wide" id="poselist"></div>
  <div class="grid2 results-grid" style="margin-top:8px">
   <div><h2>3D interaction diagram</h2><div style="position:relative"><div id="v5" class="viewer"></div><div id="clipbadge" class="clipbadge">Cut 1.5 &Aring;</div></div><div class="legend" id="leg5"></div>
-   <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button><label style="margin:0 0 0 auto;display:flex;gap:6px;align-items:center;font-size:11.5px">Wheel:<select id="wheelmode" style="width:auto;margin-left:4px"><option value="cut">Cut</option><option value="zoom">Zoom</option></select></label></div> <div class="disp compact" id="dispbox">
+   <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><label style="margin:0;display:flex;gap:6px;align-items:center;font-size:11.5px"><input type="checkbox" id="pnglegend" data-dchk="legend" style="width:auto" checked>with colour legend</label><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button><label style="margin:0 0 0 auto;display:flex;gap:6px;align-items:center;font-size:11.5px">Wheel:<select id="wheelmode" style="width:auto;margin-left:4px"><option value="cut">Cut</option><option value="zoom">Zoom</option></select></label></div> <div class="disp compact" id="dispbox">
   <div class="disphead"><b>Display</b><span class="note" style="margin:0">changes the 3D view only; nothing is docked again</span><button class="btn ghost" id="dispreset" type="button" style="margin-left:auto">Reset to defaults</button></div>
   <div class="dispgrid">
    <div><label>Protein style</label><select data-d="pstyle"><option value="cartoon">Cartoon</option><option value="sticks">Sticks</option><option value="lines">Wireframe (lines)</option><option value="hidden">Hidden</option></select></div>
@@ -634,7 +634,7 @@ async function refreshDiagram(){
     const n={};j.interactions.forEach(i=>n[i.type]=(n[i.type]||0)+1);
     $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale circles are the other pocket residues, placed by their real projected position in the pocket (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.';
     const types=[...new Set(j.interactions.map(i=>i.type))].sort((a,b)=>Object.keys(ICOL).indexOf(a)-Object.keys(ICOL).indexOf(b));
-    $('leg5').innerHTML=legHTML(types);
+    curLegendTypes=types;$('leg5').innerHTML=legHTML(types);
     const e=$('d2err');if(e)e.textContent='';
   }catch(err){d2Note('The 2D diagram could not be redrawn, so the previous one is still shown. Your results are not affected.');console.error('2D redraw failed:',err)}
 }
@@ -646,9 +646,10 @@ document.querySelectorAll('[data-d2c]').forEach(e=>{e.oninput=()=>{D2.col[e.data
 $('d2preset').onchange=e=>{const p=D2PRESETS[e.target.value];if(!p){D2.preset='custom';d2Sync();d2Apply();return}
   D2.preset=e.target.value;D2.bg=p.bg;D2.col=Object.assign({},p.col);d2Sync();d2Apply()};
 $('d2reset').onclick=()=>{D2=JSON.parse(JSON.stringify(D2DEF));d2Sync();d2Apply()};
-const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',lcolormode:'all',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'on',cutdepth:1.5,viewmode:'all',showsurf:'on',cutfront:'on',wheelmode:'cut'};
+const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',lcolormode:'all',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'on',cutdepth:1.5,viewmode:'all',showsurf:'on',cutfront:'on',wheelmode:'cut',legend:'on'};
 let DISP=Object.assign({},DISPDEF);
 function applyTheme(t){document.documentElement.dataset.theme=(t==='light')?'light':'dark'}
+let curLegendTypes=[];
 let jid=null,timer=null,comps=[],chains=[],cinfo=null,pdbText=null,boxM='cocrystal',selRes=new Set(),boxRes=null,pockIdx=1,curComp=null,curPose=1,poseData=null,recText=null,diagData=null,v1=null,v3=null,v5=null,structCache=null,seqCache=null,ligCodes=null,ligCopy=null,pocketList=null,selPaint=new Set(),dragStart=null,dragMode=true,pepNote='';
 function goto(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('hide',x.id!==p));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
  if(p==='p5'&&jid&&!__resShown&&$('resbody').classList.contains('hide')){__resShown=true;show()}
@@ -1012,9 +1013,17 @@ async function show(){
 const ICOL={hbond:'#2a9db8',hydrophobic:'#c9a45c',pi:'#7a8ba8',ionic:'#c0392b'};
 const ILAB={hbond:'Hydrogen bond',hydrophobic:'Hydrophobic',pi:'Pi stacking',ionic:'Ionic / salt bridge'};
 let intData=null;
+// One list for the strip under the 3D view and for the strip drawn into the saved PNG, so the two
+// can never say different things. Only what the view is actually showing gets a chip.
+function legendChips(types){
+  const shown=(DISP.viewmode==='pocket'||DISP.showinter==='off')?[]:(types||[]);
+  const chips=shown.map(t=>({c:ICOL[t]||'#999',t:ILAB[t]||t}));
+  const pocketShown=(pocketStyled&&pocketStyled.size>0)||DISP.showprot!=='off'||(DISP.viewmode==='pocket');
+  if(pocketShown)chips.push({c:'#93a3c9',t:'Pocket residues (thin sticks)'});
+  if((window.__ligShapes||0)>0)chips.push({c:'#e8ecf8',t:'Ligand (thick sticks)'});
+  return chips}
 function legHTML(types){
-  const chips=types.map(t=>`<span><i style="background:${ICOL[t]||'#999'}"></i>${ILAB[t]||t}</span>`).join('');
-  return chips+'<span><i style="background:#93a3c9"></i>Pocket residues (thin sticks)</span><span><i style="background:#e8ecf8"></i>Ligand (thick sticks)</span>'}
+  return legendChips(types).map(x=>'<span><i style="background:'+x.c+'"></i>'+x.t+'</span>').join('')}
 function buildEntries(){const box=$('entrylist');if(!box)return;
   const rows=[];Object.keys(poseData||{}).forEach(c=>(poseData[c]||[]).forEach(x=>{
     rows.push('<div class="erow" data-c="'+esc(c)+'" data-p="'+x.pose+'"><span>'+esc(c)+'</span><span>Pose '+x.pose+'</span><span>'+x.vina.toFixed(2)+'</span></div>')}));
@@ -1046,7 +1055,7 @@ async function openComp(c,p){curComp=c;curPose=p;markEntry(c,p);$('vt').textCont
    $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale circles are the other pocket residues, placed by their real projected position in the pocket (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof. The 2D ligand orientation stays fixed between poses; residues, interactions and distances follow the selected pose.'}
   else {diagData=null;$('d2').innerHTML='<div class="note" style="padding:20px;color:#555">'+esc(j.error||'')+'</div>'}
   const types=diagData?[...new Set(diagData.interactions.map(i=>i.type))].sort((a,b)=>Object.keys(ICOL).indexOf(a)-Object.keys(ICOL).indexOf(b)):[];
-  $('leg5').innerHTML=legHTML(types);
+  curLegendTypes=types;$('leg5').innerHTML=legHTML(types);
   draw5(ps.find(x=>x.pose===p));
   if(!$('tabbox').classList.contains('hide'))showTable(false);
   else if(!$('repbox').classList.contains('hide'))showReport(false)}
@@ -1236,7 +1245,8 @@ function liveProteinRestyle(){
   if(pst)v5.setStyle({model:0,hetflag:false},pst);
   if(DISP.showhydrogens==='off')v5.setStyle({model:0,elem:'H'},{stick:{hidden:true},line:{hidden:true},cartoon:{hidden:true}});
   v5.render()}
-function redrawView(){draw5(curEnt()||null,true)}
+function redrawView(){draw5(curEnt()||null,true);
+  const l=$('leg5');if(l)l.innerHTML=legHTML(curLegendTypes)}
 // A refused display value used to be swallowed. Now the panel says what was refused and goes back to
 // the values that are actually stored, so the picture and the panel never disagree with the file.
 function applyStoredDisplay(store){
@@ -1349,7 +1359,7 @@ document.querySelectorAll('[data-d]').forEach(el=>{
   if(el.type==='color'){el.oninput=()=>apply()}
 });
 $('dispreset').onclick=()=>{DISP=Object.assign({},DISPDEF);dispSync();saveDisplay();dispRedraw()};
-document.querySelectorAll('[data-dchk]').forEach(e=>e.onchange=()=>{DISP[e.dataset.dchk]=e.checked?'on':'off';saveDisplaySoon();redrawView()});
+document.querySelectorAll('[data-dchk]').forEach(e=>e.onchange=()=>{DISP[e.dataset.dchk]=e.checked?'on':'off';saveDisplaySoon();if(e.dataset.dchk!=='legend')redrawView()});
 $('surf').onchange=()=>{DISP.showsurf=$('surf').checked?'on':'off';saveDisplaySoon();redrawView()};
 $('cut').onchange=()=>{DISP.cutfront=$('cut').checked?'on':'off';saveDisplaySoon();if(!v5)return;applyClip(ligModel);v5.render()};
 if($('wheelmode'))$('wheelmode').onchange=()=>{DISP.wheelmode=$('wheelmode').value;saveDisplaySoon()};
@@ -1412,7 +1422,54 @@ $('saveall').onclick=async()=>{
   else{m.innerHTML='<div class="alert a-bad">'+esc((r&&r.error)||'The results were not saved.')+'</div>'}
 };
 function dl(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
-$('png3d').onclick=()=>{if(!v5)return;fetch(v5.pngURI()).then(r=>r.blob()).then(b=>dl((curComp||'pose')+'_3D.png',b))};
+// The saved image carries the same thin strip that sits under the 3D view: same bars, same labels,
+// same order, drawn from the same list (legendChips) that built the strip on screen.
+function drawLegendStrip(ctx,W,H,chips){
+  if(!chips||!chips.length)return;
+  const fs=Math.max(12,Math.round(H*0.0205));
+  const barW=Math.round(fs*1.35),barH=Math.max(3,Math.round(fs*0.34)),gap=Math.round(fs*1.15),inner=Math.round(fs*0.5);
+  ctx.save();ctx.font=fs+'px "Segoe UI",Tahoma,Arial,sans-serif';
+  const widths=chips.map(x=>barW+inner+Math.ceil(ctx.measureText(x.t).width));
+  const padX=Math.round(fs*0.9),padY=Math.round(fs*0.55);
+  const rows=[];let row=[],rowW=0,maxW=0;
+  chips.forEach((x,i)=>{const w=widths[i];
+    if(row.length&&rowW+gap+w>W-padX*2){rows.push({row,rowW});maxW=Math.max(maxW,rowW);row=[];rowW=0}
+    if(row.length)rowW+=gap;row.push(i);rowW+=w});
+  if(row.length){rows.push({row,rowW});maxW=Math.max(maxW,rowW)}
+  const rowH=Math.round(fs*1.5);
+  const bw=Math.min(W-Math.round(W*0.03),maxW+padX*2),bh=rows.length*rowH+padY*2;
+  const bx=Math.round(W*0.015),by=H-bh-Math.round(H*0.012);
+  const rr=(px,py,pw,ph,rad)=>{ctx.beginPath();if(ctx.roundRect)ctx.roundRect(px,py,pw,ph,rad);else ctx.rect(px,py,pw,ph)};
+  ctx.globalAlpha=0.82;ctx.fillStyle='#0b1220';rr(bx,by,bw,bh,Math.round(fs*0.5));ctx.fill();
+  ctx.globalAlpha=1;ctx.strokeStyle='#ffffff26';ctx.lineWidth=1;rr(bx,by,bw,bh,Math.round(fs*0.5));ctx.stroke();
+  ctx.fillStyle='#8f9bc0';ctx.textBaseline='middle';
+  rows.forEach((r,ri)=>{
+    const cy=by+padY+ri*rowH+rowH/2;
+    let x=bx+padX;
+    r.row.forEach((i,k)=>{
+      const item=chips[i];
+      if(k)x+=gap;
+      ctx.fillStyle=item.c;rr(x,cy-barH/2,barW,barH,Math.max(1,Math.round(barH/2)));ctx.fill();
+      x+=barW+inner;
+      ctx.fillStyle='#8f9bc0';ctx.fillText(item.t,x,cy+1);
+      x+=Math.ceil(ctx.measureText(item.t).width)});
+  });
+  ctx.restore()}
+$('png3d').onclick=()=>{
+  if(!v5)return;
+  const uri=v5.pngURI();
+  const img=new Image();
+  img.onload=()=>{
+    try{
+      const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+      const x=c.getContext('2d');x.drawImage(img,0,0);
+      if(DISP.legend!=='off')drawLegendStrip(x,c.width,c.height,legendChips(curLegendTypes));
+      c.toBlob(b=>dl((curComp||'pose')+'_3D.png',b),'image/png');
+    }catch(e){console.warn('legend failed, saving the plain image',e);
+      fetch(uri).then(r=>r.blob()).then(b=>dl((curComp||'pose')+'_3D.png',b))}
+  };
+  img.onerror=()=>{fetch(uri).then(r=>r.blob()).then(b=>dl((curComp||'pose')+'_3D.png',b))};
+  img.src=uri};
 $('posepdb').onclick=()=>{const e=(poseData[curComp]||[]).find(x=>x.pose===curPose);if(e)dl(curComp+'_pose'+curPose+'.pdb',new Blob([e.pdb]))};
 $('svgdl').onclick=()=>{if(diagData)dl((curComp||'diagram')+'_2D.svg',new Blob([diagData.svg],{type:'image/svg+xml'}))};
 $('pngdl').onclick=()=>{if(!diagData)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=1800;c.height=1520;const x=c.getContext('2d');x.fillStyle=(D2.col&&D2.col.bg)||'#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);c.toBlob(b=>dl((curComp||'diagram')+'_2D.png',b))};img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(diagData.svg)};
