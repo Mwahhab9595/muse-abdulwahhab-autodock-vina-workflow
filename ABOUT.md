@@ -3,7 +3,7 @@ Abdulwahhab Vina Workflow
 A local molecular docking workflow around AutoDock Vina with redocking validation,
 multi-criteria pose review, a 3D pose viewer and 2D interaction diagrams.
 Your structures and results stay on your computer. The internet is used only to
-download PDB files, search PubChem when you ask, and check for updates only when you press the button in Settings. In-app updates must carry a valid digital signature verified by the app before replacement.
+download PDB files, search PubChem when you ask, and check for updates only when you press the button in About. In-app updates must carry a valid digital signature verified by the app before replacement.
 
 Important limits (please read)
 ------------------------------
@@ -42,7 +42,7 @@ Licenses of included components
 - pywebview: BSD-3-Clause. pythonnet: MIT. 3Dmol.js: BSD-3-Clause.
 - Python runtime and PyInstaller bootloader: PSF License and GPL-2.0 with the PyInstaller exception.
 - Microsoft Edge WebView2 runtime (used by the window, not included): provided by Microsoft, preinstalled on current Windows 10/11.
-The complete corresponding source of this program is the public repository named in Settings > Updates.
+The complete corresponding source of this program is the public repository named in About.
 Full license texts are in the licenses folder and in each package's own distribution.
 
 
