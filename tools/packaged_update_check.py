@@ -77,27 +77,40 @@ def api(base, path, data=None, token=None):
 
 
 
+_INTEGRITY_ERRORS = {}
+
+
 def _integrity(pid):
-    """Windows integrity level of a process, recorded as evidence rather than assumed."""
+    """Windows integrity level of a process, recorded as evidence rather than assumed.
+    A failed read also records which call failed and its Win32 error code, so a diagnostic
+    never has to guess why the answer was 'unknown'."""
     if os.name != 'nt':
         return 'n/a'
     try:
         import ctypes
         import ctypes.wintypes as wt
         adv = ctypes.windll.advapi32
+        errors = _INTEGRITY_ERRORS.setdefault(int(pid), {})
+
+        def failed(step):
+            errors[step] = ctypes.windll.kernel32.GetLastError()
+            return 'unknown'
+
         h = adv.OpenProcess(0x1000, False, int(pid))
         if not h:
-            return 'unknown'
+            return failed('OpenProcess')
         try:
             tok = wt.HANDLE()
             if not adv.OpenProcessToken(h, 0x0008, ctypes.byref(tok)):
-                return 'unknown'
+                return failed('OpenProcessToken')
             try:
                 size = wt.DWORD(0)
-                adv.GetTokenInformation(tok, 25, None, 0, ctypes.byref(size))
+                if not adv.GetTokenInformation(tok, 25, None, 0, ctypes.byref(size)) \
+                        and ctypes.windll.kernel32.GetLastError() != 122:  # 122 = the expected too-small buffer
+                    return failed('GetTokenInformation(size)')
                 buf = ctypes.create_string_buffer(size.value)
                 if not adv.GetTokenInformation(tok, 25, buf, size, ctypes.byref(size)):
-                    return 'unknown'
+                    return failed('GetTokenInformation')
                 rid = ctypes.cast(buf, ctypes.POINTER(wt.DWORD))[0]
                 return {0: 'untrusted', 4096: 'low', 8192: 'medium',
                         12288: 'high', 16384: 'system'}.get(rid, '0x%x' % rid)
@@ -282,11 +295,15 @@ def main():
         log=(out/'server.log').open('w')
         def start_server():
             startup=time.monotonic()+60
-            if a.native and os.name=='nt':
+            host_integrity=_integrity(os.getpid()) if (a.native and os.name=='nt') else 'n/a'
+            if a.native and os.name=='nt' and host_integrity!='medium':
                 # One ordinary standard-user launch of the exact packaged binary: an elevated host
                 # ignores browser flags that arrive through the local environment, and the runner
                 # runs its steps elevated. runas /trustlevel drops to a restricted token without
-                # touching any runner security setting.
+                # touching any runner security setting. When the host is already a standard user
+                # the EXE is started directly instead, so the app inherits that same token rather
+                # than being pushed through runas a second time; the assertion in native_page that
+                # the app process must be medium integrity is unchanged.
                 started=time.time()
                 runas=subprocess.Popen(['runas','/trustlevel:0x20000',subprocess.list2cmdline(cmd)],env=env,
                                        stdout=log,stderr=subprocess.STDOUT)
@@ -321,6 +338,13 @@ def main():
             # check requires a standard-user (medium integrity) app process and fails otherwise.
             diag['integrity']={'check_process':_integrity(os.getpid()),
                                'app_process':_integrity(process.pid)}
+            diag['integrity_errors']={str(k):dict(v) for k,v in _INTEGRITY_ERRORS.items()}
+            def write_diag():
+                try:
+                    (out/'native-startup-diagnostics.json').write_text(json.dumps(diag,indent=2))
+                except OSError:
+                    pass
+            write_diag()   # the record exists even when the gate below is what fails
             if diag['integrity']['app_process']!='medium':
                 raise RuntimeError('Native check needs a standard-user app process; got integrity '
                                    +repr(diag['integrity']['app_process']))
