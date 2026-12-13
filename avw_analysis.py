@@ -643,22 +643,92 @@ def _declared_stereo_atoms(mol, smiles):
     return {match[i] for i in declared}
 
 
-def _stereo_for_drawing(m2, declared_smiles):
-    """Clear the tetrahedral tags the ligand input never declared (see _declared_stereo_atoms)."""
+def _frame_fit(a, b, n):
+    """Scale and translation that carry drawing b onto drawing a (same molecule, same canvas).
+    RDKit fits each drawing to the canvas, so the two differ by a uniform scale and a shift."""
+    ax = np.array([a[i].x for i in range(n)], float); ay = np.array([a[i].y for i in range(n)], float)
+    bx = np.array([b[i].x for i in range(n)], float); by = np.array([b[i].y for i in range(n)], float)
+    vb = float(np.var(bx) + np.var(by))
+    if vb <= 0:
+        return 1.0, (float(ax.mean() - bx.mean()), float(ay.mean() - by.mean()))
+    s = float((np.cov(bx, ax, bias=True)[0, 1] + np.cov(by, ay, bias=True)[0, 1]) / vb)
+    if not np.isfinite(s) or s <= 0:
+        s = 1.0
+    return s, (float(ax.mean() - s * bx.mean()), float(ay.mean() - s * by.mean()))
+
+
+def _chiral_h_carbons(mol):
+    """Carbon atoms that RDKit will draw an explicit H on, with a wedge, to show stereo.
+
+    RDKit adds that H itself in PrepareMolForDrawing, and only where the atom carries a specified
+    tetrahedral tag and sits in a ring system; an acyclic centre is drawn with a wedge on a
+    heavy-atom bond instead. Measured on a copy rather than guessed, so the two cases can be told
+    apart: this returns the atoms whose stereo ink is the H bond."""
     from rdkit import Chem
-    keep = _declared_stereo_atoms(m2, declared_smiles)
-    if keep is None:
-        return m2
-    out = Chem.Mol(m2)
-    dropped = 0
-    for a in out.GetAtoms():
-        if a.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED and a.GetIdx() not in keep:
-            a.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
-            dropped += 1
+    from rdkit.Chem.Draw import rdMolDraw2D
+    probe = Chem.Mol(mol)
+    tagged = {a.GetIdx() for a in probe.GetAtoms()
+              if a.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED}
+    if not tagged:
+        return set()
+    try:
+        drawn = rdMolDraw2D.PrepareMolForDrawing(Chem.Mol(probe))
+    except Exception:
+        return set()
+    out = set()
+    for a in drawn.GetAtoms():
+        if a.GetAtomicNum() != 1:
+            continue
+        for n in a.GetNeighbors():
+            if n.GetIdx() >= probe.GetNumAtoms() or n.GetAtomicNum() != 6 or n.GetIdx() not in tagged:
+                continue
+            # a stereocentre that carries exactly one H: the case the drawing marks with that H.
+            # (a tagged CH2 cannot be a stereocentre, and the renderer draws no H for it)
+            o = probe.GetAtomWithIdx(n.GetIdx())
+            if o.GetDegree() == 3 and o.GetTotalNumHs() == 1:
+                out.add(n.GetIdx())
     return out
 
 
+def _hide_carbon_stereo_h(mol):
+    """Hide the carbon-bound H that carries stereo, and the wedge that belongs to that H.
+
+    The tag is cleared on exactly those carbon atoms, so RDKit draws neither the H nor its wedge.
+    Nothing is relocated: a stereocentre whose stereo is already carried by a heavy-atom bond keeps
+    its wedge, because that atom is not in _chiral_h_carbons. Heteroatoms are never touched, so the
+    H drawn on N, O and S stays exactly as it was."""
+    from rdkit import Chem
+    out = Chem.Mol(mol)
+    for i in _chiral_h_carbons(out):
+        out.GetAtomWithIdx(i).SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+    return out
+
+
+def _stereo_for_drawing(m2, declared_smiles):
+    """Keep only the stereo the 2D drawing should show.
+
+    Stereo counts as declared only when the SMILES that was actually docked carries it, i.e. that
+    atom is marked @ or @@ in the input. Anything else the pose shows came from the 3D coordinates
+    and is dropped before drawing (see _declared_stereo_atoms)."""
+    from rdkit import Chem
+    out = Chem.Mol(m2)
+    keep = _declared_stereo_atoms(out, declared_smiles)
+    if keep is None:
+        return out
+    for a in out.GetAtoms():
+        if a.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED and a.GetIdx() not in keep:
+            a.SetChiralTag(Chem.ChiralType.CHI_UNSPECIFIED)
+    return out
+
+
+# Diagnostics: final atom positions (SVG user units) of the last diagram_svg call, indexed by
+# the pose molecule's atom order. Used by the depiction-integrity tests; never read by the app.
+LAST_ATOM_PX = []
+
+
 def diagram_svg(mol, prot_lines, title="", opts=None, declared_smiles=None):
+    # hcarbon: "hide" drops the carbon-bound H that carries stereo together with its own wedge.
+    # The default, "keep", is the existing depiction.
     """2D interaction diagram.
 
     Residues are placed by projecting their real pocket coordinates into the ligand plane.
@@ -713,6 +783,15 @@ def diagram_svg(mol, prot_lines, title="", opts=None, declared_smiles=None):
     # Only stereo the input declared survives; a tag RDKit read off the 3D pose coordinates is
     # dropped here, which is what stops the invented H on cage atoms (see _declared_stereo_atoms).
     m2 = _stereo_for_drawing(m2, declared_smiles)
+    _hide_h = str((opts or {}).get("hcarbon", "")).strip().lower() in ("hide", "hidden", "off", "0")
+    if _hide_h and not _chiral_h_carbons(m2):
+        _hide_h = False              # nothing carries stereo through an H: leave the drawing alone
+    m2_full = Chem.Mol(m2)          # the frame is always measured on this one, so hiding the H
+    if _hide_h:                      # never rescales or shifts an atom that stays on the drawing
+        m2 = _hide_carbon_stereo_h(m2)
+    # wedges: "hide" draws the stereochemical wedge/hash bonds as ordinary lines. Bond orders,
+    # ring shapes and the geometry of double bonds are untouched; only the wedge marks go.
+    _hide_wedges = str((opts or {}).get("wedges", "")).strip().lower() in ("hide", "hidden", "off", "0")
     W, H = 1100, 860
     # the title at the top and the legend at the bottom are part of the picture, so no label may be
     # placed where they are: the usable area starts below the title and stops above the legend
@@ -721,12 +800,12 @@ def diagram_svg(mol, prot_lines, title="", opts=None, declared_smiles=None):
     TOP = 34.0 if JOURNAL else 66.0
     LEGH = 96.0 if JOURNAL else (108.0 if _rows else 24.0)
     HUSE = H - LEGH
-    def draw(pad, line_w=3.4, font_px=36):
+    def draw(target, pad, line_w=3.4, font_px=36):
         dr = rdMolDraw2D.MolDraw2DSVG(W, H)
         opts_ = dr.drawOptions()
         opts_.padding = pad; opts_.addAtomIndices = False
         opts_.bondLineWidth = line_w
-        try: opts_.fixedFontSize = font_px
+        try: opts_.fixedFontSize = int(round(font_px))
         except Exception: pass
         try:  # muted, print-friendly heteroatom colours
             _carbon = (0.88, 0.92, 0.97) if DARK_BG else (0.10, 0.14, 0.24)
@@ -737,10 +816,18 @@ def diagram_svg(mol, prot_lines, title="", opts=None, declared_smiles=None):
         except Exception: pass
         try: opts_.clearBackground = False   # the diagram supplies its own background
         except Exception: pass
-        dr.DrawMolecule(m2); dr.FinishDrawing()
-        pxs = {i: dr.GetDrawCoords(i) for i in range(m2.GetNumAtoms())}
+        if _hide_wedges:
+            prep = rdMolDraw2D.PrepareMolForDrawing(Chem.Mol(target), kekulize=False,
+                                                    addChiralHs=True, wedgeBonds=False)
+            try: opts_.prepareMolsBeforeDrawing = False
+            except Exception: pass
+            dr.DrawMolecule(prep)
+        else:
+            dr.DrawMolecule(target)
+        dr.FinishDrawing()
+        pxs = {i: dr.GetDrawCoords(i) for i in range(target.GetNumAtoms())}
         return dr.GetDrawingText(), pxs
-    svg, px = draw(0.06)
+    svg, px = draw(m2_full, 0.06)
     # Centre the ligand at a consistent bond length (see _uniform_ligand_scale):
     # proportions are correct whatever the molecule size, never stretched to fill a box.
     # The RDKit drawing is wrapped in the same transform.
@@ -759,13 +846,32 @@ def diagram_svg(mol, prot_lines, title="", opts=None, declared_smiles=None):
     # Redraw once with stroke/font compensated for the uniform scale, so a large
     # molecule shrunk to fit does not get hairline bonds or tiny heteroatom labels,
     # and a small molecule at standard bond length does not get bloated strokes.
-    svg, px = draw(0.06, line_w=max(2.0, min(9.0, 3.4 / _scale)),
-                   font_px=max(24, min(90, round(36 / _scale))))
+    _line_w = max(2.0, min(9.0, 3.4 / _scale)); _font_px = max(24, min(90, round(36 / _scale)))
+    _tf_prefix = ""
+    if _hide_h:
+        # RDKit fits the molecule to the canvas, so a drawing without the H would be scaled and
+        # centred slightly differently. Measure that difference and undo it: the same atoms keep the
+        # same place and the same stroke weight whether the H are drawn or not.
+        # the reference frame is the full drawing drawn with the same stroke and font as the one
+        # that is used, so the fit below cancels the drawer's own centring exactly
+        _, _px_ref = draw(m2_full, 0.06, line_w=_line_w, font_px=_font_px)
+        svg, px_h = draw(m2, 0.06, line_w=_line_w, font_px=_font_px)
+        _s_h, _t_h = _frame_fit(_px_ref, px_h, m2.GetNumAtoms())
+        svg, px_h = draw(m2, 0.06, line_w=_line_w / _s_h, font_px=int(round(_font_px / _s_h)))
+        # the compensated stroke and font change the fit slightly, so measure it once more on the
+        # drawing that is actually used
+        _s_h, _t_h = _frame_fit(_px_ref, px_h, m2.GetNumAtoms())
+        px = {i: _Pt(_s_h * px_h[i].x + _t_h[0], _s_h * px_h[i].y + _t_h[1]) for i in px_h}
+        _tf_prefix = f"translate({_t_h[0]:.1f} {_t_h[1]:.1f}) scale({_s_h:.5f}) "
+    else:
+        svg, px = draw(m2_full, 0.06, line_w=_line_w, font_px=_font_px)
     _xs = [px[i].x for i in px] or [W / 2]; _ys = [px[i].y for i in px] or [H / 2]
     _cx, _cy = (min(_xs) + max(_xs)) / 2.0, (min(_ys) + max(_ys)) / 2.0
     _tx, _ty = W / 2.0, (TOP + HUSE) / 2.0
-    _tf = f"translate({_tx:.1f} {_ty:.1f}) scale({_scale:.4f}) translate({-_cx:.1f} {-_cy:.1f})"
+    # the frame correction acts on the drawer's own coordinates, so it is the innermost transform
+    _tf = f"translate({_tx:.1f} {_ty:.1f}) scale({_scale:.4f}) translate({-_cx:.1f} {-_cy:.1f})" + _tf_prefix
     px = {i: _Pt(_tx + (px[i].x - _cx) * _scale, _ty + (px[i].y - _cy) * _scale) for i in px}
+    LAST_ATOM_PX[:] = [(px[i].x, px[i].y) for i in range(m2.GetNumAtoms())]
     byres = {}
     for it in inter:
         byres.setdefault((it["chain"], it["res"]), []).append(it)
@@ -834,6 +940,8 @@ def diagram_svg(mol, prot_lines, title="", opts=None, declared_smiles=None):
         if cut <= 0.0: return ax, ay                     # clear path: start on the atom
         t = min(1.0, cut + 1.5 / n)
         return ax + (cx - ax) * t, ay + (cy - ay) * t
+    _drag_tags = str((opts or {}).get("drag", "")).strip() in ("1", "true", "True", "on")
+    _line_i = 0
     for s in spots:
         if s["kind"] != "inter": continue
         cx, cy = s["x"], s["y"]; ch, rs, its, best0 = s["ch"], s["rs"], s["its"], s["best"]
@@ -850,7 +958,9 @@ def diagram_svg(mol, prot_lines, title="", opts=None, declared_smiles=None):
             ox, oy = -uy * off, ux * off
             ex, ey = cx - ux * s["lr"] + ox, cy - uy * s["lr"] + oy        # stop at the circle edge
             dash = (' stroke-dasharray="6,4"' if kind == "hbond" else ' stroke-dasharray="2,4"' if kind == "hydrophobic" else ' stroke-dasharray="8,4"' if kind == "ionic" else ' stroke-dasharray="4,4"') if JOURNAL else (' stroke-dasharray="7,5"' if kind in ("hbond", "pi") else ' stroke-dasharray="2,4"' if kind == "hydrophobic" else "")
-            body.append(f'<line data-interaction-line="{kind}" x1="{sx+ox:.1f}" y1="{sy+oy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{COL[kind]}" stroke-width="{LINE_W:.2f}" stroke-linecap="round"{dash} opacity="0.92"/>')
+            _line_i += 1
+            _ids = f' data-line-i="{_line_i}" data-line-residue="{s["label"]}"' if _drag_tags else ""
+            body.append(f'<line data-interaction-line="{kind}"{_ids} x1="{sx+ox:.1f}" y1="{sy+oy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{COL[kind]}" stroke-width="{LINE_W:.2f}" stroke-linecap="round"{dash} opacity="0.92"/>')
             if SHOW_DIST:
                 dtxt = f'{best["dist"]:.1f} A'; dfs = 13 * FS * DIST_FS
                 dw = 0.62 * dfs * len(dtxt); dh = 1.15 * dfs
@@ -873,8 +983,9 @@ def diagram_svg(mol, prot_lines, title="", opts=None, declared_smiles=None):
                 if pos:
                     mx, my = pos
                     _pw = dw + 14.0; _ph = dh + 7.0
-                    body.append(f'<rect x="{mx-_pw/2:.1f}" y="{my-3-_ph/2:.1f}" width="{_pw:.1f}" height="{_ph:.1f}" rx="{_ph/2:.1f}" fill="{BG}" stroke="{COL[kind]}" stroke-width="1.1" opacity="0.96"/>')
-                    body.append(f'<text data-distance-label="1" x="{mx:.1f}" y="{my-3+0.36*dfs:.1f}" font-size="{dfs:.1f}" font-weight="{DIST_W}" fill="{DIST_CUSTOM or COL[kind]}" text-anchor="middle" font-family="Arial">{dtxt}</text>')
+                    _cid = f' data-chip-i="{_line_i}"' if _drag_tags else ""
+                    body.append(f'<rect{_cid} x="{mx-_pw/2:.1f}" y="{my-3-_ph/2:.1f}" width="{_pw:.1f}" height="{_ph:.1f}" rx="{_ph/2:.1f}" fill="{BG}" stroke="{COL[kind]}" stroke-width="1.1" opacity="0.96"/>')
+                    body.append(f'<text data-distance-label="1"{_cid} x="{mx:.1f}" y="{my-3+0.36*dfs:.1f}" font-size="{dfs:.1f}" font-weight="{DIST_W}" fill="{DIST_CUSTOM or COL[kind]}" text-anchor="middle" font-family="Arial">{dtxt}</text>')
         _prio = ("ionic", "hbond", "pi", "hydrophobic")  # strongest interaction colours the circle
         fill = COL[next(k for k in _prio if k in kinds)] if INTERCOL else rescol(rn)
         body.append(f'<circle data-residue="{label}" data-layout="projected" data-style="{"journal" if JOURNAL else "classic"}" data-colour-mode="{"interaction" if INTERCOL else "residue-type"}" data-fill="{fill}" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{fill}" stroke="{PAL["circle_border"]}" stroke-width="{1.1 if JOURNAL else 1.6}"/>')
