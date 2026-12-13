@@ -55,6 +55,11 @@ jobs:
           if ($about -notmatch ('"version":\s*"' + [regex]::Escape($ver) + '"')) { throw "Unexpected app version in /api/about" }
           if ($icon.StatusCode -ne 200) { throw "The app icon is not served" }
           if ($page -notmatch 'class="logo"') { throw "The header logo is missing from the page" }
+      - name: Display smoke test on the packaged app
+        shell: pwsh
+        run: |
+          python -m pip install websocket-client
+          python tools/windows_display_check.py --exe "dist\AbdulwahhabVinaWorkflow\AbdulwahhabVinaWorkflow.exe"
       - name: Zip folder version
         shell: pwsh
         run: Compress-Archive -Path dist\AbdulwahhabVinaWorkflow -DestinationPath AbdulwahhabVinaWorkflow-windows.zip
