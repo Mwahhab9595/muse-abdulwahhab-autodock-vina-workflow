@@ -80,6 +80,22 @@ jobs:
           Get-Content "selftest_onefile_stdout.txt","selftest_onefile_stderr.txt","$env:AVW_SELFTEST_OUT" -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "Single-file self-test failed: exit code $($p.ExitCode)" }
           if (-not (Select-String -Path "$env:AVW_SELFTEST_OUT" -Pattern "SELFTEST PASS" -Quiet -ErrorAction SilentlyContinue)) { throw "Single-file self-test did not report PASS" }
+      - name: Check full update on packaged Windows app (native WebView2)
+        shell: pwsh
+        run: |
+          python -m pip install pytest==8.4.2
+          python tools/packaged_update_check.py --native --exe "dist\AbdulwahhabVinaWorkflow\AbdulwahhabVinaWorkflow.exe" --output native-folder
+          if ($LASTEXITCODE -ne 0) { throw "Native folder build checks did not pass" }
+          python tools/packaged_update_check.py --native --exe "dist1\AbdulwahhabVinaWorkflow.exe" --output native-single
+          if ($LASTEXITCODE -ne 0) { throw "Native single file checks did not pass" }
+      - name: Save native Windows screenshot evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vina-2.5.9-Windows-test-evidence
+          retention-days: 1
+          path: |
+            native-folder/*.png
+            native-single/*.png
       - name: Sign update manifest (private key stays in Actions secrets)
         env: { AVW_UPDATE_SIGNING_KEY_B64: "${{ secrets.AVW_UPDATE_SIGNING_KEY_B64 }}" }
         shell: bash
@@ -91,6 +107,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: AbdulwahhabVinaWorkflow
+          retention-days: 1
           path: |
             AbdulwahhabVinaWorkflow-windows.zip
             dist1/AbdulwahhabVinaWorkflow.exe
@@ -99,4 +116,4 @@ jobs:
         if: ${{ inputs.tag != '' }}
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "${{ inputs.tag }}" AbdulwahhabVinaWorkflow-windows.zip dist1/AbdulwahhabVinaWorkflow.exe AbdulwahhabVinaWorkflow-update.json --draft --title "${{ inputs.tag }}" --notes "Windows build. Self-test passed on the build runner. Updates are manual only, from About, and require a valid Ed25519-signed update manifest verified by the app. This is update signing, not Windows Authenticode, so SmartScreen may still warn."
+        run: gh release create "${{ inputs.tag }}" --target "$GITHUB_SHA" AbdulwahhabVinaWorkflow-windows.zip dist1/AbdulwahhabVinaWorkflow.exe AbdulwahhabVinaWorkflow-update.json --draft --title "${{ inputs.tag }}" --notes "Windows build. Self-test passed on the build runner. Updates are manual only, from About, and require a valid Ed25519-signed update manifest verified by the app. This is update signing, not Windows Authenticode, so SmartScreen may still warn."
