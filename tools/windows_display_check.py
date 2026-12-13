@@ -217,6 +217,57 @@ def surface_hash(page):
     return hashlib.sha256(raw).hexdigest()
 
 
+D2_WATCH = r"""(()=>{if(window.__d2&&window.__d2.hooked)return 'already';
+  window.__d2={hooked:true,done:0,params:'',inflight:0,failed:0};
+  const orig=window.refreshDiagram;
+  if(typeof orig!=='function')return 'no refreshDiagram';
+  window.refreshDiagram=function(){
+    const p=(typeof d2Query==='function')?d2Query():'';
+    window.__d2.inflight++;
+    return orig.apply(this,arguments).then(r=>{window.__d2.inflight--;
+      window.__d2.done++;window.__d2.params=p;
+      const e=document.getElementById('d2err');
+      if(e&&e.textContent)window.__d2.failed++;
+      return r;},e=>{window.__d2.inflight--;window.__d2.failed++;throw e});
+  };return 'watching refreshDiagram'})()"""
+
+
+def d2_wait(page, hcarbon, wedges, timeout=60):
+    """Wait for the answer to exactly this state, drawn, before anything is exported.
+
+    Fails closed and says which kind of failure it was: no request at all means the setting never
+    reached the app; a request for other values means the wrong state was asked for; a request that a
+    later one superseded means a stale answer; a request whose answer was not drawn means the redraw
+    did not finish.
+    """
+    start = page.js("(window.__d2&&window.__d2.done)||0") or 0
+    end = time.time() + timeout
+    last = {}
+    while time.time() < end:
+        st = page.js("""(()=>{const d=window.__d2||{};
+            const svg=document.querySelector('#d2 svg');
+            return {done:d.done||0,params:d.params||'',inflight:d.inflight||0,
+                    failed:d.failed||0,drawn:!!svg&&svg.innerHTML.length>200}})()""") or {}
+        last = st
+        if (st.get("done") or 0) > start:
+            url = st.get("params") or ""
+            want = ("d_hcarbon=%s" % hcarbon) in url and ("d_wedges=%s" % wedges) in url
+            quiet = (st.get("inflight") or 0) == 0
+            if want and quiet and st.get("drawn"):
+                return True, st
+        time.sleep(0.25)
+    if (last.get("done") or 0) <= start:
+        if (last.get("inflight") or 0) > 0:
+            return False, dict(last, why="the diagram request was issued but had not answered when the wait ended")
+        return False, dict(last, why="no diagram request was made for this state")
+    if not (("d_hcarbon=%s" % hcarbon) in (last.get("params") or "")
+            and ("d_wedges=%s" % wedges) in (last.get("params") or "")):
+        return False, dict(last, why="the request was for other values than the state asked for")
+    if (last.get("inflight") or 0) > 0:
+        return False, dict(last, why="a diagram request was still in flight when the wait ended")
+    return False, dict(last, why="the answer arrived but the drawing was not updated")
+
+
 def white_pixels(page):
     """Near-white pixels in the 3D canvas: with the protein off, these are the ligand's hydrogen sticks."""
     return page.js("""(()=>{const c=document.querySelector('#v5 canvas');if(!c)return -1;
@@ -478,6 +529,10 @@ def main():
     ap.add_argument("--base", default="")
     ap.add_argument("--chrome", default=r"C:\Program Files\Google\Chrome\Application\chrome.exe")
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--slow-diagram", type=int, default=0,
+                    help="rehearsal only: delay every diagram answer by this many milliseconds")
+    ap.add_argument("--d2-timeout", type=int, default=60,
+                    help="rehearsal only: seconds to wait for a requested diagram state")
     ap.add_argument("--layout-only", action="store_true",
                     help="rehearsal only: run the both-views layout and drag checks alone")
     ap.add_argument("--no-3d", action="store_true",
@@ -526,6 +581,12 @@ def main():
             return 1
         chrome, page, profile = start_chrome(a.chrome, base + "/")
         check("page loaded", page.wait_for("document.readyState==='complete' && typeof DISP==='object'", 90))
+        print("      diagram watch: %s" % page.js(D2_WATCH))
+        if a.slow_diagram:
+            print("      diagram delay: %s" % page.js("""(()=>{const ms=%d;const of=window.fetch;
+                window.fetch=function(u){const args=arguments;const d=String(u).indexOf('/api/diagram')>=0;
+                  return new Promise((res,rej)=>{setTimeout(()=>of.apply(window,args).then(res,rej),
+                    d?ms:0)})};return 'delaying diagram answers by '+ms+' ms'})()""" % a.slow_diagram))
         webgl = page.js("(()=>{const c=document.createElement('canvas');"
                         "return !!(c.getContext('webgl')||c.getContext('experimental-webgl'))})()")
         if not check("WebGL available in headless Chrome", webgl):
@@ -737,7 +798,15 @@ def main():
                         if(!s)throw new Error('no 2D control '+k);
                         s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}))};
                         set('hcarbon','%s');set('wedges','%s');return 1})()""" % (h, w))
-                    time.sleep(0.5)
+                    ok_sync, sync_info = d2_wait(page, h, w, timeout=a.d2_timeout)
+                    if not ok_sync:
+                        print("      sync failed for %s/%s/%s: %s | %s"
+                              % (label, h, w, sync_info.get("why"), json.dumps(sync_info)[:220]))
+                    check("2D: the diagram answered the requested %s/%s state before export" % (h, w),
+                          ok_sync, sync_info.get("why") if not ok_sync else "")
+                    if not ok_sync:
+                        exported[(label, h, w)] = False
+                        continue
                     clear_downloads(downloads)
                     page.js("document.getElementById('pngdl').click();1")
                     png = wait_download(downloads, ".png")
