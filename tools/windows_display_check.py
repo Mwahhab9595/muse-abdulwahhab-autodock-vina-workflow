@@ -177,11 +177,12 @@ INSTRUMENT = """(()=>{
   const P=$3Dmol.GLViewer.prototype;
   if(!P.__avwPatched){
     P.__avwPatched=1;
-    const cyl=P.addCylinder, lab=P.addLabel;
+    const cyl=P.addCylinder, lab=P.addLabel, sph=P.addSphere;
     P.addCylinder=function(s){window.__cyl=window.__cyl||[];try{window.__cyl.push(JSON.parse(JSON.stringify(s)))}catch(e){}return cyl.apply(this,arguments)};
+    P.addSphere=function(s){window.__sph=window.__sph||[];try{window.__sph.push(JSON.parse(JSON.stringify(s)))}catch(e){}return sph.apply(this,arguments)};
     P.addLabel=function(t,o){window.__lab=window.__lab||[];try{window.__lab.push({text:t,spec:JSON.parse(JSON.stringify(o||{}))})}catch(e){}return lab.apply(this,arguments)};
   }
-  window.__cyl=[];window.__lab=[];
+  window.__cyl=[];window.__lab=[];window.__sph=[];
   return 1})()"""
 
 # Runs in the page after a draw: the recorded contacts and labels, plus what is on screen.
@@ -268,15 +269,95 @@ def d2_wait(page, hcarbon, wedges, timeout=60):
     return False, dict(last, why="the answer arrived but the drawing was not updated")
 
 
-def white_pixels(page):
-    """Near-white pixels in the 3D canvas: with the protein off, these are the ligand's hydrogen sticks."""
-    return page.js("""(()=>{const c=document.querySelector('#v5 canvas');if(!c)return -1;
-        if(!c.width||!c.height)return -1;
-        const g=document.createElement('canvas');g.width=c.width;g.height=c.height;
-        const x=g.getContext('2d');x.drawImage(c,0,0);
-        const d=x.getImageData(0,0,c.width,c.height).data;let n=0;
-        for(let i=0;i<d.length;i+=4){if(d[i]>215&&d[i+1]>215&&d[i+2]>215)n++}
-        return n})()""")
+LIGPROBE = r"""(()=>{
+  const cap=()=>{const c=document.querySelector('#v5 canvas');if(!c||!c.width)return null;
+    const g=document.createElement('canvas');g.width=c.width;g.height=c.height;
+    const x=g.getContext('2d');x.drawImage(c,0,0);
+    return x.getImageData(0,0,c.width,c.height)};
+  const diff=(a,b)=>{if(!a||!b||a.width!==b.width||a.height!==b.height)return null;
+    const p=a.data,q=b.data;let n=0;
+    for(let i=0;i<p.length;i+=4){
+      if(Math.abs(p[i]-q[i])>8||Math.abs(p[i+1]-q[i+1])>8||Math.abs(p[i+2]-q[i+2])>8)n++}
+    return n};
+  const m=(typeof ligModel!=='undefined')?ligModel:null;
+  const atoms=m?m.selectedAtoms({}).map((a,i)=>({i:i,elem:(a.elem||'C')+'',x:a.x,y:a.y,z:a.z,
+      bonds:(a.bonds||[]).slice()})):[];
+  const cyl=(window.__cyl||[]).filter(s=>s&&s.start&&s.end);
+  const sph=(window.__sph||[]).filter(s=>s&&s.center);
+  const img=cap();
+  let d=null,corner=null;
+  if(img){
+    const w=img.width,o=(2*w+2)*4;
+    corner=[img.data[o],img.data[o+1],img.data[o+2]];
+    if(!window.__shotA){window.__shotA=img}else{d=diff(img,window.__shotA)}
+  }
+  return {atoms:atoms,cyl:cyl,sph:sph,diff:d,corner:corner,
+          pixels:img?img.width*img.height:0}})()"""
+
+
+def match_ligand_primitives(probe):
+    """Which primitives the app drew belong to bonds and atoms that carry a hydrogen.
+
+    The app draws the ligand itself, one cylinder per bond and one sphere per atom, so every
+    primitive is matched back to the pose's own atom coordinates. No colour is involved: a
+    hydrogen is a hydrogen because the atom the primitive ends on is one in the pose file.
+    """
+    atoms = probe.get("atoms") or []
+    def key(p):
+        return (round(float(p.get("x")), 3), round(float(p.get("y")), 3), round(float(p.get("z")), 3))
+    def is_h(a):
+        return (a.get("elem") or "C") == "H"
+    at = {}
+    for a in atoms:
+        at.setdefault(key(a), a)
+    heavy_bonds, h_bonds = 0, 0
+    for i, a in enumerate(atoms):
+        for j in (a.get("bonds") or []):
+            if j <= i or j >= len(atoms):
+                continue
+            b = atoms[j]
+            if is_h(a) or is_h(b):
+                h_bonds += 1
+            else:
+                heavy_bonds += 1
+    out = {"heavy_bonds": heavy_bonds, "h_bonds": h_bonds,
+           "h_atoms": sum(1 for a in atoms if is_h(a)),
+           "heavy_drawn": 0, "h_drawn": 0, "unmatched": 0,
+           "h_sph": 0, "heavy_sph": 0, "unmatched_sph": 0,
+           "h_radii": [], "heavy_radii": [],
+           "diff": probe.get("diff"), "corner": probe.get("corner"),
+           "pixels": probe.get("pixels") or 0}
+    sig, heavy_sig = [], []
+    for s in probe.get("cyl") or []:
+        a, b = at.get(key(s["start"])), at.get(key(s["end"]))
+        if a is None or b is None:
+            out["unmatched"] += 1
+            continue
+        r = float(s.get("radius") or 0)
+        ka, kb = key(s["start"]), key(s["end"])
+        one = "c:%s|%s|%.4f" % (ka, kb, r)
+        sig.append(one)
+        if is_h(a) or is_h(b):
+            out["h_drawn"] += 1
+            out["h_radii"].append(round(r, 4))
+        else:
+            out["heavy_drawn"] += 1
+            out["heavy_radii"].append(round(r, 4))
+            heavy_sig.append(one)
+    for s in probe.get("sph") or []:
+        a = at.get(key(s["center"]))
+        if a is None:
+            out["unmatched_sph"] += 1
+            continue
+        if is_h(a):
+            out["h_sph"] += 1
+        else:
+            out["heavy_sph"] += 1
+        sig.append("s:%s|%.4f" % (key(s["center"]), float(s.get("radius") or 0)))
+    out["sig"] = "|".join(sorted(sig))
+    out["heavy_sig"] = "|".join(sorted(heavy_sig))
+    out["drawn"] = len(sig)
+    return out
 
 
 def wait_surface(page, seconds=90):
@@ -742,8 +823,12 @@ def main():
             check("heavy atoms identical in both states", off_state["heavy"] == on_state["heavy"],
                   "%s / %s" % (off_state["heavy"], on_state["heavy"]))
 
-            # the ligand side, judged on what the viewer actually draws: protein off, ligand alone,
-            # switch off then on then off again. Hydrogens are the only white sticks in that view.
+            # The ligand side is judged on the primitives the app hands the viewer, not on a
+            # colour count over the canvas. The app draws the ligand itself: one cylinder per bond,
+            # one sphere per atom. Each primitive is therefore matched back to the pose's own atom
+            # coordinates, which says exactly which bonds carry a hydrogen - the thing the switch
+            # is for. These are the covalent bonds to a hydrogen atom, not interaction hydrogen
+            # bonds to the protein. The rendered canvas is compared as well, as independent confirmation.
             def ligand_view(state):
                 page.js("(()=>{goto('p5');const rb=document.getElementById('resbody');"
                         "if(rb)rb.classList.remove('hide');"
@@ -754,20 +839,57 @@ def main():
                 time.sleep(0.4)
                 page.js("(()=>{DISP.showprot='off';DISP.showlig='on';DISP.showinter='off';"
                         "DISP.showsurf='off';DISP.showhydrogens='%s';"
+                        "window.__cyl=[];window.__sph=[];"
                         "draw5(window.__poses[curComp][0],false);return 1})()" % state)
                 time.sleep(1.2)
-                return white_pixels(page)
-            w_off1 = ligand_view("off")
-            w_on = ligand_view("on")
-            w_off2 = ligand_view("off")
-            print("      ligand-only view, white pixels: off %s, on %s, off again %s"
-                  % (w_off1, w_on, w_off2))
-            check("ligand hydrogen sticks are drawn with the switch on",
-                  (w_on or 0) > 200 and w_on > (w_off1 or 0) * 1.15, (w_off1, w_on))
-            check("ligand hydrogen sticks are gone with the switch off, and off again matches",
-                  (w_off1 or 0) < (w_on or 0) * 0.87
-                  and abs((w_off2 or 0) - (w_off1 or 0)) <= max(60, (w_on or 0) * 0.02),
-                  (w_off1, w_on, w_off2))
+                return page.js(LIGPROBE)
+            l_off1 = ligand_view("off")
+            l_on = ligand_view("on")
+            l_off2 = ligand_view("off")
+            p_off1, p_on, p_off2 = [match_ligand_primitives(x or {}) for x in (l_off1, l_on, l_off2)]
+            print("      ligand-only view: %s" % "; ".join(
+                "%s %d primitives, heavy bonds %d of %d, covalent bonds to H %d of %d"
+                % (n, p["drawn"], p["heavy_drawn"], p["heavy_bonds"], p["h_drawn"], p["h_bonds"])
+                for n, p in (("off", p_off1), ("on", p_on), ("off again", p_off2))))
+            if not check("every ligand primitive the app drew belongs to an atom of the pose",
+                         p_off1["unmatched"] == 0 and p_off1["unmatched_sph"] == 0
+                         and p_on["unmatched"] == 0 and p_on["unmatched_sph"] == 0,
+                         (p_off1["unmatched"], p_on["unmatched"])):
+                return 1
+            check("with the switch off no covalent bond to a hydrogen is drawn",
+                  p_off1["h_drawn"] == 0 and p_off1["h_sph"] == 0,
+                  (p_off1["h_drawn"], p_off1["h_sph"]))
+            check("every heavy-atom bond is drawn with the switch off",
+                  p_off1["heavy_drawn"] == p_off1["heavy_bonds"] > 0,
+                  "%d of %d" % (p_off1["heavy_drawn"], p_off1["heavy_bonds"]))
+            check("with the switch on every covalent bond to a hydrogen is drawn",
+                  p_on["h_drawn"] == p_on["h_bonds"] > 0,
+                  "%d of %d" % (p_on["h_drawn"], p_on["h_bonds"]))
+            check("every hydrogen atom gets its own sphere with the switch on",
+                  p_on["h_sph"] == p_on["h_atoms"] > 0,
+                  "%d of %d" % (p_on["h_sph"], p_on["h_atoms"]))
+            check("covalent bonds to hydrogen are drawn slimmer than heavy-atom bonds",
+                  bool(p_on["h_radii"]) and bool(p_on["heavy_radii"])
+                  and max(p_on["h_radii"]) < min(p_on["heavy_radii"]),
+                  (max(p_on["h_radii"]) if p_on["h_radii"] else None,
+                   min(p_on["heavy_radii"]) if p_on["heavy_radii"] else None))
+            check("the heavy-atom bonds are the same bonds with the switch on",
+                  p_on["heavy_sig"] == p_off1["heavy_sig"],
+                  "%d vs %d" % (p_on["heavy_drawn"], p_off1["heavy_drawn"]))
+            check("turning the switch off again draws exactly the first picture again",
+                  p_off2["sig"] == p_off1["sig"], "%d vs %d" % (p_off2["drawn"], p_off1["drawn"]))
+            # independent confirmation, from the rendered canvas: the picture changes when the
+            # switch comes on and is back to the same picture when it goes off again. The corner
+            # pixel also shows which background the app drew on, which is the white default.
+            check("the rendered view changes when the hydrogen switch is turned on",
+                  p_on["diff"] is not None and 200 < p_on["diff"] < p_off1["pixels"] * 0.4,
+                  (p_on["diff"], p_off1["pixels"]))
+            check("the rendered view is the same picture again with the switch off",
+                  p_off2["diff"] is not None
+                  and p_off2["diff"] <= max(200, p_off1["pixels"] // 2000), p_off2["diff"])
+            check("the 3D canvas is drawn on the app's white background by default",
+                  bool(p_off1["corner"]) and all(v >= 240 for v in p_off1["corner"]),
+                  p_off1["corner"])
             check("contact lines present", off_state["contacts"] > 0, "%d lines" % off_state["contacts"])
             check("contact lines identical with hydrogen off and on",
                   off_state["contactsig"] == on_state["contactsig"],
