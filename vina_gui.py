@@ -16,7 +16,6 @@ SETTINGS_FILE = os.path.join(DATA, "settings.json")
 PORT = int(os.environ.get("AVW_PORT", "8765"))
 CSRF_TOKEN = secrets.token_urlsafe(32)  # per-process; embedded in the page, required on every POST
 JOBS = {}
-EXTERNAL = {}
 INT_CACHE = {}
 LOCK = threading.Lock()
 UPDATE_LOCK = threading.Lock()
@@ -24,7 +23,7 @@ UPDATE_PROGRESS = {"stage": "idle", "percent": 0, "downloaded": 0, "total": 0, "
 _SHUTDOWN_CALLBACK = None
 DISPLAY_DEFAULTS = {"pstyle": "cartoon", "pcolor": "element", "pcolor1": "#93a3c9",
                     "lstyle": "sticks", "lcarbon": "green", "lcolormode": "all",
-                    "bg": "navy", "bgcolor": "#0a0f1e",
+                    "bg": "white", "bgcolor": "#0a0f1e",
                     "labels": "on", "distlabels": "on", "surftype": "vdw", "surfcolor": "#9fb4ff", "surfbyres": "off", "surfopacity": 38, "showprot": "on", "showlig": "on", "showinter": "on", "showhydrogens": "off",
                     "pocket": 0.0, "cutdepth": 1.5,
                     "viewmode": "all", "showsurf": "on", "cutfront": "on", "wheelmode": "cut",
@@ -998,8 +997,6 @@ class H(BaseHTTPRequestHandler):
                 with LOCK:
                     row = restore_job(p.get("id"))
                 return self._send(200 if row else 404, row or {"error": "This run no longer has viewable saved results."})
-            if u.path == "/api/external/import": return self._send(200, external_load(p))
-            if u.path == "/api/external/view": return self._send(200, external_view(p))
             if u.path == "/api/run" or u.path == "/api/selftest":
                 with LOCK:
                     if active_job(): return self._send(409, {"error": "A run is already in progress. Wait for it to finish or stop it."})
@@ -1124,45 +1121,6 @@ def restore_last_job():
     for jid in ids:
         if restore_job(jid): return jid
     return None
-
-
-def external_load(p):
-    import external_complex as E
-    models = E.from_text(p.get("pdb"))
-    token = secrets.token_urlsafe(18)
-    with LOCK:
-        EXTERNAL[token] = models
-        while len(EXTERNAL) > 3: del EXTERNAL[next(iter(EXTERNAL))]
-    return {"token": token, "models": [{"number": m["number"],
-             "ligands": [g["label"] for g in m["ligands"]]} for m in models]}
-
-
-def external_view(p):
-    import external_complex as E
-    import avw_analysis as A
-    token = p.get("token")
-    models = EXTERNAL.get(token) if isinstance(token, str) else None
-    if not models: raise ValueError("Open the external PDB again; it is no longer loaded.")
-    pose, ligand = p.get("pose"), p.get("ligand")
-    if type(pose) is not int or type(ligand) is not int:
-        raise ValueError("Choose a model and a ligand from the file.")
-    model, group, orders, ligand_pdb = E.candidate(models, pose, ligand)
-    ret = {"receptor": E._pdb(model["protein"]), "pdb": ligand_pdb,
-           "svg": "", "interactions": [], "name": group["label"], "model": model["number"],
-           "vina_remark": model["vina_remark"] if len(model["ligands"]) == 1 else None,
-           "notice": "2D and contact annotations unavailable: the PDB does not give a complete, usable ligand bond graph and bond orders. The 3D view shows ligand atoms at the original coordinates without guessed bonds."}
-    mol = E.ligand_chemistry(group, orders)
-    if mol is None: return ret
-    opts = clean_diagram(p.get("diagram") or {})
-    opts["drag"] = "1"
-    try:
-        ret["svg"], ret["interactions"] = A.diagram_svg(mol, model["protein"],
-             f'{group["label"]}, {"Model " + str(model["number"]) if model["number"] is not None else "Pose 1"} (external PDB)',
-             opts, declared_smiles="")
-        ret["notice"] = "Contacts are estimated by this app from the imported coordinates. This viewer does not calculate a docking score."
-    except (RuntimeError, ValueError):
-        ret["notice"] = "2D could not be drawn from this PDB. The 3D view uses the original coordinates."
-    return ret
 
 
 def make_server():
