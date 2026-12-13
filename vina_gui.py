@@ -16,6 +16,7 @@ SETTINGS_FILE = os.path.join(DATA, "settings.json")
 PORT = int(os.environ.get("AVW_PORT", "8765"))
 CSRF_TOKEN = secrets.token_urlsafe(32)  # per-process; embedded in the page, required on every POST
 JOBS = {}
+EXTERNAL = {}
 INT_CACHE = {}
 LOCK = threading.Lock()
 UPDATE_LOCK = threading.Lock()
@@ -45,7 +46,7 @@ DIAGRAM_COLOR_KEYS = ("col_bg", "col_circle_hydrophobic", "col_circle_polar", "c
                       "col_circle_negative", "col_circle_pocket", "col_circle_border",
                       "col_hbond", "col_hydrophobic", "col_ionic", "col_pi")
 DIAGRAM_DEFAULTS = {"style": "journal", "preset": "journal", "rescolor": "inter", "bg": "light", "font": 1.0, "rest": "on", "distlabels": "off",
-                    "labelfont": 1.0, "labelbold": "on", "labelformat": "upper", "circlesize": 1.0,
+                    "labelfont": 1.0, "labelbold": "on", "labelformat": "upper", "labelchain": "on", "circlesize": 1.0,
                     "linewidth": 2.0, "distfont": 1.0, "distweight": 600,
                     "distcolormode": "auto", "distcolorvalue": "#12233f",
                     "labelcolormode": "auto", "labelcolorvalue": "#12233f",
@@ -132,7 +133,7 @@ def clean_diagram(v):
             if re.fullmatch(r"#[0-9a-f]{6}", s): out[k] = s
             elif re.fullmatch(r"#[0-9a-f]{3}", s): out[k] = "#" + "".join(c * 2 for c in s[1:])
             continue
-        if k == "labelbold": out[k] = "off" if str(val) == "off" else "on"; continue
+        if k in ("labelbold", "labelchain"): out[k] = "off" if str(val) == "off" else "on"; continue
         if k == "labelformat":
             out[k] = str(val) if str(val) in ("title", "upper", "one") else "title"; continue
         if k == "labelcolormode": out[k] = "custom" if str(val) == "custom" else "auto"; continue
@@ -692,7 +693,7 @@ def rd(j, n):
 def results(jid):
     j = JOBS.get(jid)
     if not j: return None
-    res = {"validation": None, "ranked": [], "report": "", "unvalidated": False, "selftest": j.get("selftest", False)}
+    res = {"restored": bool(j.get("restored")), "run_date": run_date(jid), "validation": None, "ranked": [], "report": "", "unvalidated": False, "selftest": j.get("selftest", False)}
     v = rd(j, "validation.json")
     if v: res["validation"] = json.loads(v)
     c = rd(j, "ranked.csv")
@@ -707,9 +708,9 @@ def results(jid):
 
 _DIAG_CACHE = {}
 _GEOM_KEYS = ("style", "preset", "bg", "font", "rest", "distlabels", "rescolor", "labelfont", "labelbold",
-              "labelformat", "labelcolormode", "labelcolorvalue", "circlesize", "linewidth",
+              "labelformat", "labelchain", "labelcolormode", "labelcolorvalue", "circlesize", "linewidth",
               "distfont", "distweight", "distcolormode", "distcolorvalue",
-              "hcarbon", "wedges") + DIAGRAM_COLOR_KEYS
+              "hcarbon", "wedges", "drag") + DIAGRAM_COLOR_KEYS
 
 
 def diagram(jid, comp, pose, opts=None):
@@ -942,6 +943,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/about": return self._send(200, about())
             if u.path == "/api/update-check": return self._send(200, check_update())
             if u.path == "/api/update-progress": return self._send(200, update_progress())
+            if u.path == "/api/history": return self._send(200, {"runs": saved_runs()})
             if u.path == "/api/status":
                 s = status(jid); return self._send(200 if s else 404, s or {"error": "not found"})
             if u.path == "/api/results":
@@ -991,6 +993,13 @@ class H(BaseHTTPRequestHandler):
         except Exception: return self._send(400, {"error": "bad json"})
         u = urlparse(self.path)
         try:
+            if not isinstance(p, dict): return self._send(400, {"error": "Expected an object"})
+            if u.path == "/api/history/open":
+                with LOCK:
+                    row = restore_job(p.get("id"))
+                return self._send(200 if row else 404, row or {"error": "This run no longer has viewable saved results."})
+            if u.path == "/api/external/import": return self._send(200, external_load(p))
+            if u.path == "/api/external/view": return self._send(200, external_view(p))
             if u.path == "/api/run" or u.path == "/api/selftest":
                 with LOCK:
                     if active_job(): return self._send(409, {"error": "A run is already in progress. Wait for it to finish or stop it."})
@@ -1046,32 +1055,114 @@ class H(BaseHTTPRequestHandler):
         except Exception as e: return self._send(500, {"error": f"Unexpected error: {e}"})
         self._send(404, {"error": "not found"})
 
-def restore_last_job():
-    """Bring the newest finished run back into memory when the program starts, so closing or
-    restarting the window never loses a finished result: the Results page is still there."""
-    try:
-        cands = []
-        for name in os.listdir(RUNS):
-            base = os.path.join(RUNS, name)
-            if not os.path.isdir(base): continue
-            if not os.path.isfile(os.path.join(base, "results", "ranked.csv")): continue
-            cands.append(name)
-        cands.sort(reverse=True)
-        if not cands: return None
-        jid = cands[0]
-        if jid in JOBS: return jid
-        base = os.path.join(RUNS, jid)
-        out = os.path.join(base, "results")
-        rows = 0
-        try: rows = max(0, len(list(csv.DictReader(open(os.path.join(out, "ranked.csv"), encoding="utf-8")))))
-        except Exception: pass
-        JOBS[jid] = {"id": jid, "state": "finished", "log": ["[restored] this run was finished in an earlier session and is still on disk"],
-                     "total": rows, "done": rows, "out": out, "base": base, "target": "earlier run",
-                     "started": os.path.getmtime(base), "code": 0, "selftest": False, "elapsed": 0, "restored": True}
-        return jid
-    except Exception as e:
-        print("could not restore the last run:", e, flush=True)
+def run_date(jid):
+    if not isinstance(jid, str) or not re.fullmatch(r"[0-9]{8}-[0-9]{6}", jid):
+        return ""
+    try: return time.strftime("%Y-%m-%d %H:%M:%S", time.strptime(jid, "%Y%m%d-%H%M%S"))
+    except ValueError: return ""
+
+
+def saved_run(jid):
+    date = run_date(jid)
+    if not date: return None
+    job = JOBS.get(jid)
+    if job and job["state"] in ("running", "stopping"): return None
+    base = os.path.abspath(os.path.join(RUNS, jid))
+    out = os.path.join(base, "results")
+    if not os.path.isdir(base): return None
+    # Don't follow manually added links or accept an unrecognized folder name as a run ID.
+    if os.path.normcase(os.path.realpath(out)) != os.path.normcase(os.path.join(os.path.realpath(RUNS), jid, "results")):
         return None
+    row = {"id": jid, "date": date, "target": "", "count": 0, "available": False}
+    for name in ("ranked.csv", "poses.json", "receptor_used.pdb", "validation.json"):
+        f = os.path.join(out, name)
+        if os.path.islink(f) or (os.path.isfile(f) and os.path.normcase(os.path.realpath(f)) != os.path.normcase(os.path.join(os.path.realpath(RUNS), jid, "results", name))):
+            return row
+    try:
+        with open(os.path.join(out, "ranked.csv"), encoding="utf-8", newline="") as f:
+            ranked = list(csv.DictReader(f))
+        with open(os.path.join(out, "poses.json"), encoding="utf-8") as f:
+            poses = json.load(f)
+        with open(os.path.join(out, "receptor_used.pdb"), encoding="utf-8") as f:
+            has_protein = any(l.startswith("ATOM") for l in f)
+        vp = os.path.join(out, "validation.json")
+        if os.path.isfile(vp):
+            with open(vp, encoding="utf-8") as f:
+                validation = json.load(f)
+            row["target"] = str(validation.get("target") or "")
+        count = sum(bool(c in poses and isinstance(poses[c], list) and any(
+            isinstance(p, dict) and p.get("pdb") and p.get("mol") for p in poses[c]))
+                    for c in {r.get("compound") for r in ranked})
+        row.update(count=count, available=bool(count and has_protein))
+    except (OSError, ValueError, TypeError, AttributeError, csv.Error):
+        pass
+    return row
+
+
+def saved_runs():
+    try: ids = sorted(os.listdir(RUNS), reverse=True)
+    except OSError: return []
+    return [row for jid in ids if (row := saved_run(jid)) is not None]
+
+
+def restore_job(jid):
+    row = saved_run(jid)
+    if not row or not row["available"]: return None
+    base = os.path.join(RUNS, jid)
+    if jid not in JOBS:
+        JOBS[jid] = {"id": jid, "state": "finished", "log": ["[restored] saved results opened without docking"],
+                     "total": row["count"], "done": row["count"], "out": os.path.join(base, "results"),
+                     "base": base, "target": row["target"] or "earlier run", "started": os.path.getmtime(base),
+                     "code": 0, "selftest": False, "elapsed": 0, "restored": True}
+    return row
+
+
+def restore_last_job():
+    """Restore the newest viewable local run without invoking the engine."""
+    try: ids = sorted(os.listdir(RUNS), reverse=True)
+    except OSError: return None
+    for jid in ids:
+        if restore_job(jid): return jid
+    return None
+
+
+def external_load(p):
+    import external_complex as E
+    models = E.from_text(p.get("pdb"))
+    token = secrets.token_urlsafe(18)
+    with LOCK:
+        EXTERNAL[token] = models
+        while len(EXTERNAL) > 3: del EXTERNAL[next(iter(EXTERNAL))]
+    return {"token": token, "models": [{"number": m["number"],
+             "ligands": [g["label"] for g in m["ligands"]]} for m in models]}
+
+
+def external_view(p):
+    import external_complex as E
+    import avw_analysis as A
+    token = p.get("token")
+    models = EXTERNAL.get(token) if isinstance(token, str) else None
+    if not models: raise ValueError("Open the external PDB again; it is no longer loaded.")
+    pose, ligand = p.get("pose"), p.get("ligand")
+    if type(pose) is not int or type(ligand) is not int:
+        raise ValueError("Choose a model and a ligand from the file.")
+    model, group, orders, ligand_pdb = E.candidate(models, pose, ligand)
+    ret = {"receptor": E._pdb(model["protein"]), "pdb": ligand_pdb,
+           "svg": "", "interactions": [], "name": group["label"], "model": model["number"],
+           "vina_remark": model["vina_remark"] if len(model["ligands"]) == 1 else None,
+           "notice": "2D and contact annotations unavailable: the PDB does not give a complete, usable ligand bond graph and bond orders. The 3D view shows ligand atoms at the original coordinates without guessed bonds."}
+    mol = E.ligand_chemistry(group, orders)
+    if mol is None: return ret
+    opts = clean_diagram(p.get("diagram") or {})
+    opts["drag"] = "1"
+    try:
+        ret["svg"], ret["interactions"] = A.diagram_svg(mol, model["protein"],
+             f'{group["label"]}, {"Model " + str(model["number"]) if model["number"] is not None else "Pose 1"} (external PDB)',
+             opts, declared_smiles="")
+        ret["notice"] = "Contacts are estimated by this app from the imported coordinates. This viewer does not calculate a docking score."
+    except (RuntimeError, ValueError):
+        ret["notice"] = "2D could not be drawn from this PDB. The 3D view uses the original coordinates."
+    return ret
 
 
 def make_server():
