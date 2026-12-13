@@ -24,7 +24,7 @@ _SHUTDOWN_CALLBACK = None
 DISPLAY_DEFAULTS = {"pstyle": "cartoon", "pcolor": "element", "pcolor1": "#93a3c9",
                     "lstyle": "sticks", "lcarbon": "green", "lcolormode": "all",
                     "bg": "navy", "bgcolor": "#0a0f1e",
-                    "labels": "on", "distlabels": "on", "surftype": "vdw", "surfcolor": "#9fb4ff", "surfbyres": "off", "surfopacity": 38, "showprot": "on", "showlig": "on", "showinter": "on", "showhydrogens": "on",
+                    "labels": "on", "distlabels": "on", "surftype": "vdw", "surfcolor": "#9fb4ff", "surfbyres": "off", "surfopacity": 38, "showprot": "on", "showlig": "on", "showinter": "on", "showhydrogens": "off",
                     "pocket": 0.0, "cutdepth": 1.5,
                     "viewmode": "all", "showsurf": "on", "cutfront": "on", "wheelmode": "cut",
                     "legend": "on"}
