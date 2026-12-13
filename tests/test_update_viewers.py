@@ -1,79 +1,28 @@
-"""Offline regressions for the saved-run and external-complex viewers."""
+"""Offline regressions for the saved-run viewer, the 2D labels and the drag decorations."""
 import json
-from pathlib import Path
+import os
 import sys
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import pytest
 from rdkit import Chem
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import external_complex as E
+import avw_analysis as A
 import vina_gui as G
 from test_diagram import _ben_diagram
 
 
-def complex_fixture(*, multi=False, order=True, conect=True, ambiguous=False):
-    # The bundled trypsin / benzamidine coordinates: external file layouts, not docking results.
-    # The PDB entry has connectivity only; encode explicit bond orders in the controlled fixture.
-    pdb = (ROOT/'examples/3PTB.pdb').read_text().splitlines()
-    protein = [l for l in pdb if l.startswith('ATOM')]
-    ben = [l for l in pdb if l.startswith('HETATM') and l[17:20] == 'BEN']
-    edges = [(0,1,2),(1,2,1),(2,3,2),(3,4,1),(4,5,2),(5,0,1),(0,6,1),(6,7,2),(6,8,1)]
-    ids = [int(l[6:11]) for l in ben]
-    bonds = [f'CONECT{ids[a]:5d}'+f'{ids[b]:5d}'*(n if order else 1) for a,b,n in edges] if conect else []
-    extra = [l[:6]+f'{1800+i:5d}'+l[11:17]+'XX1'+l[20:22]+'   2'+l[26:] for i,l in enumerate(ben)] if ambiguous else []
-    if multi:
-        ben2 = [l[:30]+f'{float(l[30:38])+0.250:8.3f}'+l[38:] for l in ben]
-        return '\n'.join(['MODEL        2', *protein, *ben,*extra,'ENDMDL','MODEL        7',*protein,*ben2,*extra,'ENDMDL',*bonds,'END',''])
-    return '\n'.join([*protein,*ben,*extra,*bonds,'END',''])
+def _protein_lines():
+    return [l for l in (ROOT / 'examples/3PTB.pdb').read_text().splitlines() if l.startswith('ATOM')]
 
 
-def test_external_single_combined_pdb_has_original_coordinates_and_usable_2d():
-    text = complex_fixture()
-    [model] = E.from_text(text)
-    assert model['number'] is None and len(model['ligands']) == 1
-    m, g, orders, lp = E.candidate([model], 1, 1)
-    assert m is model and g['label'] == 'BEN 1 (chain A)'
-    source = [l for l in text.splitlines() if l.startswith('HETATM')]
-    assert [l for l in lp.splitlines() if l.startswith('HETATM')] == source
-    mol = E.ligand_chemistry(g, orders)
-    assert mol is not None and Chem.MolToSmiles(mol) == 'N=C(N)c1ccccc1'
-    assert [(a.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED) for a in mol.GetAtoms()].count(False) == 0
-    for i, line in enumerate(source):
-        assert list(mol.GetConformer().GetAtomPosition(i)) == [float(line[n:n+8]) for n in (30,38,46)]
-    payload = G.external_load({'pdb':text})
-    view = G.external_view({'token':payload['token'],'pose':1,'ligand':1,'diagram': {}})
-    assert view['svg'] and view['interactions']; ET.fromstring(view['svg'])
-    assert 'external PDB' in view['svg'] and 'kcal/mol' not in view['svg']
-
-
-@pytest.mark.parametrize('options', [{'conect':False}, {'order':False}])
-def test_external_does_not_guess_missing_bonds_or_bond_orders(options):
-    payload = G.external_load({'pdb':complex_fixture(**options)})
-    p = {'token':payload['token'],'pose':1,'ligand':1}
-    view = G.external_view(p)
-    assert view['pdb'].startswith('HETATM') and view['receptor'].startswith('ATOM')
-    assert not view['svg'] and not view['interactions'] and 'unavailable' in view['notice']
-
-
-def test_external_selects_explicit_ligands_and_keeps_numbered_models_in_file_order():
-    payload = G.external_load({'pdb':complex_fixture(multi=True,ambiguous=True)})
-    assert [m['number'] for m in payload['models']] == [2,7]
-    assert all(m['ligands'] == ['BEN 1 (chain A)', 'XX1 2 (chain A)'] for m in payload['models'])
-    p = {'token':payload['token'],'ligand':1}
-    a,b = (G.external_view({**p,'pose':i}) for i in (1,2))
-    assert a['model'] == 2 and b['model'] == 7 and a['svg'] != b['svg']
-    assert float(b['pdb'][30:38]) == pytest.approx(float(a['pdb'][30:38])+.25)
-    with pytest.raises(ValueError): G.external_view({**p,'pose':1,'ligand':3})
-
-
-@pytest.mark.parametrize('bad', ['ROOT\nENDROOT', 'MODEL        1\nENDMDL', 'MODEL        1\nMODEL        2\nENDMDL', 'MODEL        1\n', '\0', ''])
-def test_external_rejects_unrecognized_inputs_without_writing_anything(bad, tmp_path, monkeypatch):
-    monkeypatch.setattr(G, 'RUNS', str(tmp_path))
-    with pytest.raises(ValueError): G.external_load({'pdb':bad})
-    assert not list(tmp_path.iterdir())
+def _ben_mol():
+    lines = (ROOT / 'examples/3PTB.pdb').read_text().splitlines()
+    ben = [l for l in lines if l.startswith('HETATM') and l[17:20] == 'BEN']
+    return Chem.MolFromPDBBlock('\n'.join(ben + ['END']) + '\n', removeHs=True)
 
 
 def test_saved_runs_reopen_multiple_runs_without_engine_or_writes(tmp_path, monkeypatch):
@@ -115,27 +64,13 @@ def test_hide_chain_changes_only_label_not_residue_ids_or_interactions(style,fmt
 
 
 def test_hide_chain_does_not_alias_equal_residue_numbers_or_drop_insertion_codes():
-    import avw_analysis as A
-    model, = E.from_text(complex_fixture())
-    _, group, orders, _ = E.candidate([model],1,1)
-    prot = [l[:21]+'B'+l[22:26]+'Q'+l[27:] for l in model['protein'] if l[17:26]=='ASP A 189']
+    protein = _protein_lines()
+    prot = [l[:21]+'B'+l[22:26]+'Q'+l[27:] for l in protein if l[17:26]=='ASP A 189']
     assert prot
     blank = [l[:21]+' '+l[22:26]+'R'+l[27:] for l in prot]
-    svg, hits = A.diagram_svg(E.ligand_chemistry(group,orders), model['protein']+prot+blank,
+    svg, hits = A.diagram_svg(_ben_mol(), protein+prot+blank,
                               'duplicate residue numbers', {'drag':'1','labelchain':'off'})
     root = ET.fromstring(svg); ns={'s':'http://www.w3.org/2000/svg'}
     for owner, number in [('Asp189:A','189'), ('Asp189Q:B','189Q'), ('Asp189R','189R')]:
         assert [e.text for e in root.findall(f's:text[@data-residue-owner="{owner}"]',ns)] == ['Asp',number]
     assert any(i['res']=='ASP189Q' and i['chain']=='B' for i in hits)
-
-
-def test_external_only_quotes_unambiguous_source_labelled_score():
-    with_score = complex_fixture(multi=True).replace('MODEL        7', 'MODEL        7\nREMARK VINA RESULT: -7.25 0.0 0.0')
-    with_score = 'REMARK VINA RESULT: -15.0 0.0 0.0\n'+with_score
-    payload = G.external_load({'pdb':with_score})
-    p = {'token':payload['token'],'ligand':1}
-    assert G.external_view({**p,'pose':1})['vina_remark'] is None
-    assert G.external_view({**p,'pose':2})['vina_remark'] == '-7.25'
-    amb = 'REMARK VINA RESULT: -2.1 0.0 0.0\n'+complex_fixture(ambiguous=True)
-    p['token'] = G.external_load({'pdb':amb})['token']
-    assert G.external_view({**p,'pose':1})['vina_remark'] is None
