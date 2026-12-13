@@ -1,6 +1,7 @@
 """Structure analysis helpers for Abdulwahhab Vina Workflow:
 chain suggestions, pocket suggestions, box preview, and 2D interaction diagrams."""
 import math, re
+from html import escape
 import numpy as np
 from scipy.spatial import cKDTree
 
@@ -76,7 +77,7 @@ def detect_interactions(mol, prot_lines):
     """mol: RDKit heavy-atom mol with a conformer; prot_lines: PDB ATOM lines. Returns list of dicts."""
     pos = mol.GetConformer().GetPositions()
     P = np.array([_xyz(l) for l in prot_lines]); tree = cKDTree(P)
-    res_of = [(l[21], l[22:26].strip(), l[17:20]) for l in prot_lines]
+    res_of = [(l[21], l[22:27].strip(), l[17:20]) for l in prot_lines]
     names = [l[12:16].strip() for l in prot_lines]; el = [(l[76:78].strip() or l[12:16].strip()[0]).upper() for l in prot_lines]
     out = []; seen = set()
     def add(kind, ai, rk, d, pp=None, lp=None):
@@ -110,7 +111,7 @@ def detect_interactions(mol, prot_lines):
     prot_rings = {}
     for idx, l in enumerate(prot_lines):
         rn = l[17:20]
-        if rn in AROM and names[idx] in AROM[rn]: prot_rings.setdefault((l[21], l[22:26].strip(), rn), []).append(P[idx])
+        if rn in AROM and names[idx] in AROM[rn]: prot_rings.setdefault((l[21], l[22:27].strip(), rn), []).append(P[idx])
     for ring in ri.AtomRings():
         if not all(mol.GetAtomWithIdx(k).GetIsAromatic() for k in ring): continue
         c1, n1 = _ring_info(pos[list(ring)])
@@ -139,7 +140,7 @@ def pocket_residues(mol, prot_lines, cutoff=5.5):
     for i in range(len(pos)):
         for j in tree.query_ball_point(pos[i], cutoff):
             l = prot_lines[j]
-            k = (l[21], l[22:26].strip(), l[17:20])
+            k = (l[21], l[22:27].strip(), l[17:20])
             d = float(np.linalg.norm(P[j] - pos[i]))
             if k not in best or d < best[k]:
                 best[k] = d; bestp[k] = P[j]
@@ -756,6 +757,7 @@ def diagram_svg(mol, prot_lines, title="", opts=None, declared_smiles=None):
     except Exception: LABEL_FS = 1.0
     LABEL_BOLD = o.get("labelbold", "on") != "off"
     LABEL_FMT = o.get("labelformat") if o.get("labelformat") in ("title", "upper", "one") else "title"
+    SHOW_CHAIN = o.get("labelchain", "on") != "off"
     LABEL_CUSTOM = _hex_color(o.get("labelcolorvalue"), "#12233f") if o.get("labelcolormode") == "custom" else None
     try: CIRCLE_FS = max(0.5, min(2.2, float(o.get("circlesize") or 1.0)))
     except Exception: CIRCLE_FS = 1.0
@@ -912,11 +914,11 @@ def diagram_svg(mol, prot_lines, title="", opts=None, declared_smiles=None):
 
     for sp in spots:
         sp["label"] = _res_label(sp["rn"], sp["num"], sp["ch"])  # canonical id, format-independent
-        sp["display_label"] = _res_label(sp["rn"], sp["num"], sp["ch"], LABEL_FMT)
+        sp["display_label"] = _res_label(sp["rn"], sp["num"], sp["ch"] if SHOW_CHAIN else "", LABEL_FMT)
         if JOURNAL:
             _name = sp["rn"].capitalize() if LABEL_FMT == "title" else sp["rn"] if LABEL_FMT == "upper" else _AA_ONE.get(sp["rn"], sp["rn"].capitalize())
             sp["line1"] = _name
-            sp["line2"] = (sp["ch"].strip() + ":" if sp["ch"].strip() else "") + str(sp["num"])
+            sp["line2"] = (sp["ch"].strip() + ":" if SHOW_CHAIN and sp["ch"].strip() else "") + str(sp["num"])
             sp["tfs"] = label_fs(max(sp["line1"], sp["line2"], key=len), 12.5 * FS * LABEL_FS, sp["lr"])
         else:
             sp["tfs"] = label_fs(sp["display_label"],
@@ -991,11 +993,11 @@ def diagram_svg(mol, prot_lines, title="", opts=None, declared_smiles=None):
         body.append(f'<circle data-residue="{label}" data-layout="projected" data-style="{"journal" if JOURNAL else "classic"}" data-colour-mode="{"interaction" if INTERCOL else "residue-type"}" data-fill="{fill}" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{fill}" stroke="{PAL["circle_border"]}" stroke-width="{1.1 if JOURNAL else 1.6}"/>')
         if JOURNAL:
             _w = 800 if LABEL_BOLD else 400
-            body.append(f'<text data-circle-label="{display_label}" data-label-format="{LABEL_FMT}" data-circle-line="1" x="{cx:.1f}" y="{cy-2:.1f}" font-size="{_lfs:.1f}" font-weight="{_w}" text-anchor="middle" fill="{label_fill(fill)}" font-family="Arial">{s["line1"]}</text>')
-            body.append(f'<text data-circle-line="2" x="{cx:.1f}" y="{cy+_lfs+1:.1f}" font-size="{_lfs:.1f}" font-weight="{_w}" text-anchor="middle" fill="{label_fill(fill)}" font-family="Arial">{s["line2"]}</text>')
+            body.append(f'<text data-circle-label="{display_label}" data-residue-owner="{label}" data-label-format="{LABEL_FMT}" data-circle-line="1" x="{cx:.1f}" y="{cy-2:.1f}" font-size="{_lfs:.1f}" font-weight="{_w}" text-anchor="middle" fill="{label_fill(fill)}" font-family="Arial">{s["line1"]}</text>')
+            body.append(f'<text data-circle-line="2" data-residue-owner="{label}" x="{cx:.1f}" y="{cy+_lfs+1:.1f}" font-size="{_lfs:.1f}" font-weight="{_w}" text-anchor="middle" fill="{label_fill(fill)}" font-family="Arial">{s["line2"]}</text>')
         else:
-            body.append(f'<circle cx="{cx:.1f}" cy="{cy-s["lr"]+11:.1f}" r="5" fill="{COL[kinds[0]]}"/>')
-            body.append(f'<text data-circle-label="{display_label}" data-label-format="{LABEL_FMT}" x="{cx:.1f}" y="{cy+9+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="{800 if LABEL_BOLD else 400}" text-anchor="middle" fill="{label_fill(fill)}" font-family="Arial">{display_label}</text>')
+            body.append(f'<circle data-residue-owner="{label}" cx="{cx:.1f}" cy="{cy-s["lr"]+11:.1f}" r="5" fill="{COL[kinds[0]]}"/>')
+            body.append(f'<text data-circle-label="{display_label}" data-residue-owner="{label}" data-label-format="{LABEL_FMT}" x="{cx:.1f}" y="{cy+9+0.36*_lfs:.1f}" font-size="{_lfs:.1f}" font-weight="{800 if LABEL_BOLD else 400}" text-anchor="middle" fill="{label_fill(fill)}" font-family="Arial">{display_label}</text>')
     # ---- the rest of the pocket: same geometry-driven placement, drawn smaller and dashed
     for s in spots:
         if s["kind"] != "rest" or not SHOW_REST: continue
@@ -1007,11 +1009,12 @@ def diagram_svg(mol, prot_lines, title="", opts=None, declared_smiles=None):
         body.append(f'<circle data-residue="{rl}" data-layout="projected" data-style="{_style}" cx="{cx:.1f}" cy="{cy:.1f}" r="{s["lr"]:.1f}" fill="{_rfill}" fill-opacity="0.9" stroke="{PAL["circle_border"]}" stroke-opacity="0.55" stroke-width="1.0"{_dash}/>')
         if JOURNAL:
             _w = 700 if LABEL_BOLD else 400
-            body.append(f'<text data-circle-label="{display_label}" data-label-format="{LABEL_FMT}" data-circle-line="1" x="{cx:.1f}" y="{cy-2:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{label_fill(_rfill)}" font-family="Arial" font-weight="{_w}">{s["line1"]}</text>')
-            body.append(f'<text data-circle-line="2" x="{cx:.1f}" y="{cy+rfs+1:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{label_fill(_rfill)}" font-family="Arial" font-weight="{_w}">{s["line2"]}</text>')
+            body.append(f'<text data-circle-label="{display_label}" data-residue-owner="{rl}" data-label-format="{LABEL_FMT}" data-circle-line="1" x="{cx:.1f}" y="{cy-2:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{label_fill(_rfill)}" font-family="Arial" font-weight="{_w}">{s["line1"]}</text>')
+            body.append(f'<text data-circle-line="2" data-residue-owner="{rl}" x="{cx:.1f}" y="{cy+rfs+1:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{label_fill(_rfill)}" font-family="Arial" font-weight="{_w}">{s["line2"]}</text>')
         else:
-            body.append(f'<text data-circle-label="{display_label}" data-label-format="{LABEL_FMT}" x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{label_fill(rescol(s["rn"]))}" font-family="Arial" font-weight="{700 if LABEL_BOLD else 400}">{display_label}</text>')
+            body.append(f'<text data-circle-label="{display_label}" data-residue-owner="{rl}" data-label-format="{LABEL_FMT}" x="{cx:.1f}" y="{cy+0.36*rfs:.1f}" font-size="{rfs:.1f}" text-anchor="middle" fill="{label_fill(rescol(s["rn"]))}" font-family="Arial" font-weight="{700 if LABEL_BOLD else 400}">{display_label}</text>')
     # ---- title and legend panel
+    title = escape(str(title))
     _panel = "#101f38" if DARK_BG else "#eef3f7"
     _pline = PAL["circle_border"]
     if JOURNAL:
