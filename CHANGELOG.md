@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.5.9 (Muse edition)
+- Show chain in 2D labels can hide the displayed chain without changing the underlying residue
+  identity or the 3D view. The setting also applies to PNG and SVG exports.
+- Step 3 is named **Validate & Set Box**. Tools now lists ADME & Likeness, Run History and Viewer in
+  that order. Settings, Guide and About follow Tools.
+- Run History reopens an existing local run in Results without docking again. A small note next
+  to the Results heading shows the saved run's local date and time. Incomplete runs are left alone.
+- Viewer opens a combined external PDB with both the receptor and docked ligand. It lists multiple
+  complete `MODEL` blocks when available and keeps original coordinates. If the file lacks reliable
+  ligand bond data, it keeps the 3D coordinates without making up a 2D diagram. It never calculates
+  a docking score for imported poses.
+
 ## 2.5.8 (Muse edition)
 - The 2D interaction diagram has two new display choices, both under the diagram panel and both
   leaving the drawing itself alone. The first decides whether the carbon-bound hydrogen that
