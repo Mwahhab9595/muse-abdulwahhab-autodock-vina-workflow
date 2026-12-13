@@ -498,7 +498,7 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
  </div>
   </div>
   <div><h2>2D interaction diagram</h2><div class="svgbox" id="d2"><div class="note" style="padding:20px;color:#555">Select a compound.</div></div>
-   <div style="margin-top:8px;display:flex;gap:8px"><button class="btn ghost" id="svgdl" type="button">Save diagram (SVG)</button><button class="btn ghost" id="pngdl" type="button">Save diagram (PNG)</button></div>
+   <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="svgdl" type="button">Save diagram (SVG)</button><button class="btn ghost" id="pngdl" type="button">Save diagram (PNG)</button><button class="btn ghost" id="d2posreset" type="button" disabled>Reset circle positions</button></div>
    <div id="d2panel" class="compact">
     <div class="presets"><span class="plabel">Presets</span><button type="button" class="chip" data-d2p="default">Default</button><button type="button" class="chip" data-d2p="publication">Publication</button><button type="button" class="chip" data-d2p="presentation">Presentation</button><button type="button" class="chip" data-d2p="print">Print</button></div>
     <div class="group">
@@ -510,6 +510,8 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
     </div>
     <div class="dispgrid">
      <div><label>Diagram style</label><select data-d2="style"><option value="journal">Journal panel (one compound)</option><option value="classic">Classic circles</option></select></div>
+     <div><label>Carbon-bound H carrying stereo</label><select data-d2="hcarbon"><option value="keep">Show as drawn (default)</option><option value="hide">Hide it with its wedge</option></select></div>
+     <div><label>Stereochemical wedges</label><select data-d2="wedges"><option value="show">Show as drawn (default)</option><option value="hide">Draw those bonds as plain lines</option></select></div>
      <div><label>Colour preset</label><select id="d2preset"><option value="journal">Journal green / pink / purple</option><option value="calm">Calm navy &amp; teal</option><option value="navy_gold">Navy &amp; gold</option><option value="sage">Sage garden</option><option value="slate_plum">Slate &amp; plum</option><option value="publication">Publication</option><option value="midnight_teal">Midnight teal</option><option value="custom">Custom</option></select></div>
      <div><label>Residue colours</label><select data-d2="rescolor"><option value="type">By residue type</option><option value="inter">By interaction type</option><option value="mono">One colour</option></select></div>
      <div><label>Background</label><select data-d2="bg"><option value="light">White</option><option value="dark">Dark</option></select></div>
@@ -655,7 +657,7 @@ const D2PRESETS={
  slate_plum:{bg:'light',col:{bg:'#f8f7fa',circle_hydrophobic:'#e0aa4e',circle_polar:'#35a3a5',circle_positive:'#5b84c9',circle_negative:'#d95d6a',circle_pocket:'#a7b0c2',circle_border:'#4b5875',hbond:'#4f7fa8',hydrophobic:'#a97a3f',ionic:'#b04a5a',pi:'#7a6a9c'}},
  publication:{bg:'light',col:{bg:'#ffffff',circle_hydrophobic:'#e69f00',circle_polar:'#009e8c',circle_positive:'#0072b2',circle_negative:'#d55e00',circle_pocket:'#b9c4cf',circle_border:'#334155',hbond:'#0072b2',hydrophobic:'#e69f00',ionic:'#d55e00',pi:'#666666'}},
  midnight_teal:{bg:'dark',col:{bg:'#071a1f',circle_hydrophobic:'#d99a2b',circle_polar:'#1fae9d',circle_positive:'#3f8fd2',circle_negative:'#e05a4a',circle_pocket:'#2c5468',circle_border:'#5fb3ad',hbond:'#45c4b0',hydrophobic:'#d2a24c',ionic:'#e07a63',pi:'#93b8cc'}}};
-const D2DEF={style:'journal',preset:'journal',rescolor:'inter',bg:'light',font:1,rest:'on',distlabels:'off',labelfont:1,labelbold:'on',labelformat:'upper',labelcolormode:'auto',labelcolorvalue:'#12233f',circlesize:1,linewidth:2,distfont:1,distweight:600,distcolormode:'auto',distcolorvalue:'#12233f',
+const D2DEF={style:'journal',preset:'journal',rescolor:'inter',bg:'light',font:1,rest:'on',distlabels:'off',hcarbon:'keep',wedges:'show',labelfont:1,labelbold:'on',labelformat:'upper',labelcolormode:'auto',labelcolorvalue:'#12233f',circlesize:1,linewidth:2,distfont:1,distweight:600,distcolormode:'auto',distcolorvalue:'#12233f',
   col:Object.assign({},D2PRESETS.journal.col)};
 let D2=JSON.parse(JSON.stringify(D2DEF));
 function d2Query(){
@@ -666,6 +668,8 @@ function d2Query(){
   p.set('d_labelcolormode',D2.labelcolormode);p.set('d_labelcolorvalue',D2.labelcolorvalue);
   p.set('d_circlesize',D2.circlesize);p.set('d_linewidth',D2.linewidth);p.set('d_distfont',D2.distfont);p.set('d_distweight',D2.distweight);p.set('d_distcolormode',D2.distcolormode);p.set('d_distcolorvalue',D2.distcolorvalue);
   Object.keys(D2.col).forEach(k=>p.set('d_col_'+k,D2.col[k]));
+  p.set('d_hcarbon',D2.hcarbon||'keep');p.set('d_wedges',D2.wedges||'show');
+  p.set('d_drag','1');
   return p.toString()}
 function d2Sync(){
   document.querySelectorAll('[data-d2]').forEach(e=>{const k=e.dataset.d2;
@@ -677,7 +681,7 @@ function d2Sync(){
   const cs=$('d2csv');if(cs)cs.textContent=Math.round((+D2.circlesize||1)*100)+'%';const lw=$('d2lwv');if(lw)lw.textContent=(+D2.linewidth||2).toFixed(2).replace(/0+$/,'').replace(/\.$/,'.0');const df=$('d2dfv');if(df)df.textContent=Math.round((+D2.distfont||1)*100)+'%';const dw=$('d2dwv');if(dw)dw.textContent=D2.distweight||600;syncD2Chips()}
 let __d2=null,__d2tok=0;
 function d2Apply(){clearTimeout(__d2);__d2=setTimeout(()=>{
-  const dg={style:D2.style,preset:D2.preset,rescolor:D2.rescolor,bg:D2.bg,font:D2.font,rest:D2.rest,distlabels:D2.distlabels,labelfont:D2.labelfont,labelbold:D2.labelbold,labelformat:D2.labelformat,labelcolormode:D2.labelcolormode,labelcolorvalue:D2.labelcolorvalue,circlesize:D2.circlesize,linewidth:D2.linewidth,distfont:D2.distfont,distweight:D2.distweight,distcolormode:D2.distcolormode,distcolorvalue:D2.distcolorvalue};
+  const dg={style:D2.style,preset:D2.preset,rescolor:D2.rescolor,bg:D2.bg,font:D2.font,rest:D2.rest,distlabels:D2.distlabels,hcarbon:D2.hcarbon,wedges:D2.wedges,labelfont:D2.labelfont,labelbold:D2.labelbold,labelformat:D2.labelformat,labelcolormode:D2.labelcolormode,labelcolorvalue:D2.labelcolorvalue,circlesize:D2.circlesize,linewidth:D2.linewidth,distfont:D2.distfont,distweight:D2.distweight,distcolormode:D2.distcolormode,distcolorvalue:D2.distcolorvalue};
   Object.keys(D2.col).forEach(k=>dg['col_'+k]=D2.col[k]);
   J('/api/settings',{diagram:dg}).catch(()=>{});
   refreshDiagram()},140)}
@@ -688,7 +692,7 @@ async function refreshDiagram(){
     const {ok,j}=await J(`/api/diagram?id=${jid}&compound=${encodeURIComponent(curComp)}&pose=${curPose}&${d2Query()}`);
     if(tok!==__d2tok)return;
     if(!ok||!j||!j.svg){d2Note('The 2D diagram could not be redrawn, so the previous one is still shown. Your results are not affected.');return}
-    diagData=j;$('d2').innerHTML=j.svg;
+    diagData=j;$('d2').innerHTML=j.svg;d2Attach();
     const n={};j.interactions.forEach(i=>n[i.type]=(n[i.type]||0)+1);
     $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale circles are the other pocket residues, placed by their real projected position in the pocket (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof.';
     const types=[...new Set(j.interactions.map(i=>i.type))].sort((a,b)=>Object.keys(ICOL).indexOf(a)-Object.keys(ICOL).indexOf(b));
@@ -704,7 +708,7 @@ document.querySelectorAll('[data-d2c]').forEach(e=>{e.oninput=()=>{D2.col[e.data
 $('d2preset').onchange=e=>{const p=D2PRESETS[e.target.value];if(!p){D2.preset='custom';d2Sync();d2Apply();return}
   D2.preset=e.target.value;D2.bg=p.bg;D2.col=Object.assign({},p.col);d2Sync();d2Apply()};
 $('d2reset').onclick=()=>{D2=JSON.parse(JSON.stringify(D2DEF));d2Sync();d2Apply()};
-const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',lcolormode:'all',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'on',cutdepth:1.5,viewmode:'all',showsurf:'on',cutfront:'on',wheelmode:'cut',legend:'on'};
+const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',lcolormode:'all',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'off',cutdepth:1.5,viewmode:'all',showsurf:'on',cutfront:'on',wheelmode:'cut',legend:'on'};
 let DISP=Object.assign({},DISPDEF);
 function applyTheme(t){document.documentElement.dataset.theme=(t==='light')?'light':'dark'}
 let curLegendTypes=[];
@@ -1109,7 +1113,7 @@ async function openComp(c,p){curComp=c;curPose=p;markEntry(c,p);$('vt').textCont
   const ps=poseData[c]||[];$('poselist').innerHTML=ps.map(x=>`<span class="pill ${x.pose===curPose?'on':''}" data-p="${x.pose}">Pose ${x.pose} | ${x.vina.toFixed(2)}</span>`).join('');
   document.querySelectorAll('#poselist .pill').forEach(e=>e.onclick=()=>openComp(c,+e.dataset.p));
   const {ok,j}=await J(`/api/diagram?id=${jid}&compound=${encodeURIComponent(c)}&pose=${p}&${d2Query()}`);
-  if(ok){diagData=j;$('d2').innerHTML=j.svg;const n={};j.interactions.forEach(i=>n[i.type]=(n[i.type]||0)+1);
+  if(ok){diagData=j;$('d2').innerHTML=j.svg;d2Attach();const n={};j.interactions.forEach(i=>n[i.type]=(n[i.type]||0)+1);
    $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale circles are the other pocket residues, placed by their real projected position in the pocket (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof. The 2D ligand orientation stays fixed between poses; residues, interactions and distances follow the selected pose.'}
   else {diagData=null;$('d2').innerHTML='<div class="note" style="padding:20px;color:#555">'+esc(j.error||'')+'</div>'}
   const types=diagData?[...new Set(diagData.interactions.map(i=>i.type))].sort((a,b)=>Object.keys(ICOL).indexOf(a)-Object.keys(ICOL).indexOf(b)):[];
@@ -1133,6 +1137,10 @@ function drawLigandShapes(m){
   if(!v5||!m)return 0;
   const at=m.selectedAtoms({});if(!at.length)return 0;
   const stickR=DISP.lstyle==='ball'?0.16:(DISP.lstyle==='lines'?0.06:0.22);
+  // A hydrogen is a slimmer stick than a heavy atom, and the ball at its end is as wide as the
+  // stick so the bond ends in a rounded tip instead of a flat capped pipe.
+  const hR=stickR*0.62, cylR=(a,b)=>Math.min((a.elem||'C')==='H'?hR:stickR,(b.elem||'C')==='H'?hR:stickR)*0.92;
+  const atomR=a=>((a.elem||'C')==='H'?hR:stickR);
   const ballScale=DISP.lstyle==='ball'?0.28:(DISP.lstyle==='spheres'?0.3:0);
   const seen={};let n=0;
   const visible=a=>DISP.showhydrogens!=='off'||(a.elem||'C')!=='H';
@@ -1142,18 +1150,18 @@ function drawLigandShapes(m){
       if(j<=i)return;const b=at[j];if(!b||!visible(b))return;const key=i+'-'+j;
       if(seen[key])return;seen[key]=1;
       if(DISP.lcolormode==='all'){
-        v5.addCylinder({start:{x:a.x,y:a.y,z:a.z},end:{x:b.x,y:b.y,z:b.z},radius:stickR,color:ligAtomColor(a),fromCap:1,toCap:1,inFront:true});
+        v5.addCylinder({start:{x:a.x,y:a.y,z:a.z},end:{x:b.x,y:b.y,z:b.z},radius:cylR(a,b),color:ligAtomColor(a),fromCap:1,toCap:1,inFront:true});
       }else{
         // Element modes colour each half-bond by its own atom, as molecular viewers do.
         const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2};
-        v5.addCylinder({start:{x:a.x,y:a.y,z:a.z},end:mid,radius:stickR,color:ligAtomColor(a),fromCap:1,toCap:1,inFront:true});
-        v5.addCylinder({start:mid,end:{x:b.x,y:b.y,z:b.z},radius:stickR,color:ligAtomColor(b),fromCap:1,toCap:1,inFront:true});
+        v5.addCylinder({start:{x:a.x,y:a.y,z:a.z},end:mid,radius:cylR(a,b),color:ligAtomColor(a),fromCap:1,toCap:1,inFront:true});
+        v5.addCylinder({start:mid,end:{x:b.x,y:b.y,z:b.z},radius:cylR(a,b),color:ligAtomColor(b),fromCap:1,toCap:1,inFront:true});
       }
       n++});
   });
   at.forEach(a=>{
     if(!visible(a))return;
-    const r=ballScale?((ELRAD[a.elem]||0.35)*ballScale*2):((a.elem==='H')?stickR*0.55:stickR);
+    const r=ballScale?((ELRAD[a.elem]||0.35)*ballScale*2):atomR(a);
     v5.addSphere({center:{x:a.x,y:a.y,z:a.z},radius:r,color:ligAtomColor(a),inFront:true});n++});
   return n}
 const BGS={navy:'#0a0f1e',white:'#ffffff',grey:'#eef1f6'};
@@ -1203,12 +1211,17 @@ function _draw5(ent,keepView){
   v5=mkViewer('v5',bgColor());ligModel=null;
   // Hydrogens are in the file but 3Dmol drops every one of them unless it is told to keep them, which
   // is why the hydrogen switch could never show anything.
-  v5.addModel(recText,'pdb',{keepH:true});
+  // Hiding a hydrogen by style does not remove the stick that belongs to its carbon, so with the
+  // switch off the protein is read without its hydrogens at all. Ticking the box redraws the view,
+  // which reads it again with them.
+  v5.addModel(recText,'pdb',{keepH:DISP.showhydrogens!=='off'});
   const wantProt=(vm==='all')?((DISP.showprot==='off')?null:protStyleSpec()):null;
   if(wantProt)v5.setStyle({model:0,hetflag:false},wantProt);
   if(DISP.showhydrogens==='off')v5.setStyle({model:0,elem:'H'},{stick:{hidden:true},line:{hidden:true},cartoon:{hidden:true}});
   if(!ent){v5.zoomTo();v5.render();return}
-  const m=v5.addModel(ent.pdb,'pdb',{keepH:true});ligModel=m;
+  // the switch is labelled "Ligand + protein H": the ligand is read without its hydrogens too,
+  // the same way the protein is, so one control governs everything the viewer draws
+  const m=v5.addModel(ent.pdb,'pdb',{keepH:DISP.showhydrogens!=='off'});ligModel=m;
   if(v5.setViewChangeCallback)v5.setViewChangeCallback(()=>{if(surfOn()&&cutOn())applyClip(ligModel)});
   const its0=(diagData&&diagData.interactions)||[];
   const contactKeys=new Set();
@@ -1243,7 +1256,9 @@ function _draw5(ent,keepView){
       const sp={opacity:op};
       if(DISP.surfbyres==='on'){sp.colorscheme={prop:'resn',map:RESCOL}}
       else{sp.color=DISP.surfcolor||'#9fb4ff'}
-      const ps=v5.addSurface(styp,sp,{model:0,within:{distance:9,sel:{model:m}}});
+      // the pocket surface is the same surface whether hydrogens are shown or not: it is built
+      // from heavy atoms only, so the hydrogen switch cannot change it
+      const ps=v5.addSurface(styp,sp,{model:0,not:{elem:'H'},within:{distance:9,sel:{model:m}}});
       surfObj=ps;
       const done=()=>{if(view){v5.setView(view)}else{v5.zoomTo({model:m});v5.zoom(0.78)}applyClip(m);v5.render()};
       if(ps&&ps.then)ps.then(done);else setTimeout(done,80);
@@ -1431,19 +1446,19 @@ wheelGuard();
 const D3PRESETS={
  default:{pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',lcolormode:'all',
    bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',
-   surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'on',cutdepth:1.5,
+   surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'off',cutdepth:1.5,
    viewmode:'all',showsurf:'on',cutfront:'on'},
  publication:{pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',lcolormode:'all',
    bg:'white',bgcolor:'#ffffff',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',
-   surfopacity:45,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'on',cutdepth:1.5,
+   surfopacity:45,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'off',cutdepth:1.5,
    viewmode:'all',showsurf:'off',cutfront:'on'},
  presentation:{pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'ball',lcarbon:'green',lcolormode:'all',
    bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',
-   surfopacity:55,pocket:8,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'on',cutdepth:8,
+   surfopacity:55,pocket:8,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'off',cutdepth:8,
    viewmode:'all',showsurf:'on',cutfront:'on'},
  print:{pstyle:'lines',pcolor:'element',pcolor1:'#4a5a78',lstyle:'sticks',lcarbon:'green',lcolormode:'all',
    bg:'white',bgcolor:'#ffffff',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',
-   surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'on',cutdepth:1.5,
+   surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'off',cutdepth:1.5,
    viewmode:'all',showsurf:'off',cutfront:'on'}};
 function syncD3Chips(){
   document.querySelectorAll('[data-d3p]').forEach(b=>{const p=D3PRESETS[b.dataset.d3p];
@@ -1587,6 +1602,198 @@ $('png3d').onclick=()=>{
 $('posepdb').onclick=()=>{const e=(poseData[curComp]||[]).find(x=>x.pose===curPose);if(e)dl(curComp+'_pose'+curPose+'.pdb',new Blob([e.pdb]))};
 $('svgdl').onclick=()=>{if(diagData)dl((curComp||'diagram')+'_2D.svg',new Blob([diagData.svg],{type:'image/svg+xml'}))};
 $('pngdl').onclick=()=>{if(!diagData)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=1800;c.height=1520;const x=c.getContext('2d');x.fillStyle=(D2.col&&D2.col.bg)||'#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);c.toBlob(b=>dl((curComp||'diagram')+'_2D.png',b))};img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(diagData.svg)};
+
+// ---------- draggable residue circles (local prototype)
+// A circle can be dragged with the mouse. Its own label lines travel with it; every interaction
+// line that belongs to it keeps its ligand end fixed and stays on the circle edge; each distance
+// chip (rounded box + text) travels with its own line as one unit. The numbers, the interaction
+// list and every measured value are untouched: this only moves ink.
+let d2Pristine=null, d2Drag=null;
+let d2ChipHome=null;   // where each distance chip sits in the drawing as first attached
+const D2POS_KEY=()=>(jid||'')+'|'+(curComp||'')+'|'+(curPose||'');
+let d2PosStore={};
+try{d2PosStore=JSON.parse(localStorage.getItem('avwD2Pos')||'{}')||{}}catch(e){d2PosStore={}}
+function d2PosSave(){try{localStorage.setItem('avwD2Pos',JSON.stringify(d2PosStore))}catch(e){}}
+function d2PosOffsets(){return d2PosStore[D2POS_KEY()]||{}}
+function d2PosHas(){return Object.keys(d2PosOffsets()).length>0}
+function d2PosSyncButton(){const b=$('d2posreset');if(b)b.disabled=!d2PosHas()}
+function d2Svg(){const box=$('d2');return box?box.querySelector('svg'):null}
+function d2Point(svg,ev){const p=svg.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;const m=svg.getScreenCTM();
+  return m?p.matrixTransform(m.inverse()):{x:ev.clientX,y:ev.clientY}}
+function d2By(svg,sel,attr,val){return [...svg.querySelectorAll(sel)].filter(e=>e.getAttribute(attr)===val)}
+function d2Num(e,k){return e?parseFloat(e.getAttribute(k)):NaN}
+// everything a drag has to move, measured once from the drawing as it stands
+function d2Plan(svg,circle){
+  const res=circle.getAttribute('data-residue');
+  const cx=d2Num(circle,'cx'),cy=d2Num(circle,'cy'),r=d2Num(circle,'r');
+  const labels=[];
+  const l1=d2By(svg,'text','data-circle-label',res)[0];
+  if(l1)labels.push(l1);
+  const ref=l1?{x:d2Num(l1,'x'),y:d2Num(l1,'y')}:{x:cx,y:cy};
+  let best2=null,bd2=1e9;
+  [...svg.querySelectorAll('text[data-circle-line="2"]')].forEach(t=>{
+    const d=Math.hypot(d2Num(t,'x')-ref.x,d2Num(t,'y')-ref.y);
+    if(d<bd2){bd2=d;best2=t}});
+  if(best2&&bd2<=Math.max(20,r))labels.push(best2);
+  const lines=[];
+  d2By(svg,'line','data-line-residue',res).forEach(ln=>{
+    const i=ln.getAttribute('data-line-i');
+    const lx=d2Num(ln,'x1'),ly=d2Num(ln,'y1'),ex=d2Num(ln,'x2'),ey=d2Num(ln,'y2');   // x1,y1 = the ligand end
+    const rect=i?[...svg.querySelectorAll('rect[data-chip-i="'+i+'"]')][0]:null;
+    const text=i?[...svg.querySelectorAll('text[data-chip-i="'+i+'"]')][0]:null;
+    let chip=null;
+    if(rect){
+      const pw=d2Num(rect,'width'),ph=d2Num(rect,'height');
+      const pcx=d2Num(rect,'x')+pw/2,pcy=d2Num(rect,'y')+ph/2;
+      const vx=ex-lx,vy=ey-ly,L2=vx*vx+vy*vy||1,Ld=Math.sqrt(L2)||1;
+      chip={rect:rect,text:text,pw:pw,ph:ph,
+            t:((pcx-lx)*vx+(pcy-ly)*vy)/L2,
+            perp:((pcx-lx)*vy-(pcy-ly)*vx)/Ld,
+            dx:text?d2Num(text,'x')-pcx:0,
+            dy:text?d2Num(text,'y')-pcy:0}}
+    lines.push({ln:ln,lx:lx,ly:ly,ex:ex,ey:ey,chip:chip})});
+  return {circle:circle,res:res,cx:cx,cy:cy,r:r,
+          labels:labels.map(e=>({e:e,x:d2Num(e,'x'),y:d2Num(e,'y')})),lines:lines}}
+// place a plan at (cx,cy); every line keeps its ligand end and its chip rides its own line
+function d2Place(plan,cx,cy){
+  plan.circle.setAttribute('cx',cx.toFixed(1));plan.circle.setAttribute('cy',cy.toFixed(1));
+  plan.labels.forEach(o=>{o.e.setAttribute('x',(o.x+cx-plan.cx).toFixed(1));
+                          o.e.setAttribute('y',(o.y+cy-plan.cy).toFixed(1))});
+  plan.lines.forEach(L=>{
+    const ux=L.lx-cx,uy=L.ly-cy,d=Math.hypot(ux,uy)||1;
+    const ex=cx+ux/d*plan.r, ey=cy+uy/d*plan.r;            // stay on the rim
+    L.ln.setAttribute('x2',ex.toFixed(1));L.ln.setAttribute('y2',ey.toFixed(1));
+    })
+  // every chip is re-checked, not only the ones on this residue's own lines: a circle dragged next
+  // to another residue's distance label must not end up covering it
+  d2ClearAllChips(plan.circle.ownerSVGElement||d2Svg())}
+// A chip rides its own line, but it may not end up under a circle or on top of another chip: when
+// that happens it slides along its line and to its sides, the way the drawing places it itself.
+function d2ClearChip(svg,chip,lx,ly,ex,ey,px,py){
+  const circles=[...svg.querySelectorAll('circle[data-residue]')].map(c=>({x:+c.getAttribute('cx'),
+    y:+c.getAttribute('cy'),r:+c.getAttribute('r')}));
+  const others=[...svg.querySelectorAll('rect[data-chip-i]')].filter(r=>r!==chip.rect)
+    .map(r=>({x:+r.getAttribute('x'),y:+r.getAttribute('y'),w:+r.getAttribute('width'),h:+r.getAttribute('height')}));
+  const w=chip.pw,h=chip.ph;
+  const fits=(cx,cy)=>{
+    const rx=cx-w/2,ry=cy-h/2;
+    for(const c of circles){
+      const gx=Math.min(Math.max(c.x,rx),rx+w),gy=Math.min(Math.max(c.y,ry),ry+h);
+      if(Math.hypot(gx-c.x,gy-c.y)<c.r+3)return false}
+    for(const o of others){
+      if(!(rx+w<o.x-2||o.x+o.w<rx-2||ry+h<o.y-2||o.y+o.h<ry-2))return false}
+    return true};
+  if(fits(px,py))return [px,py];
+  const vx=ex-lx,vy=ey-ly,Ld=Math.hypot(vx,vy)||1,nx=-vy/Ld,ny=vx/Ld;
+  let best=null,bd=1e9;
+  for(const t of [chip.t,0.68,0.56,0.8,0.44,0.32,0.9,0.22,0.12]){
+    for(const side of [chip.perp,0,20,-20,38,-38,56,-56]){
+      const qx=lx+vx*t+nx*side,qy=ly+vy*t+ny*side;
+      if(!fits(qx,qy))continue;
+      const d=Math.hypot(qx-px,qy-py);
+      if(d<bd){bd=d;best=[qx,qy]}}}
+  return best||[px,py]}
+// Where each chip belongs comes from the drawing as it was first attached, so a chip that had to
+// step aside slides back once the space is free again.
+function d2ChipHomes(svg){
+  if(d2ChipHome&&d2ChipHome.svg===svg)return d2ChipHome.map;
+  const map={};
+  [...svg.querySelectorAll('rect[data-chip-i]')].forEach(r=>{
+    const i=r.getAttribute('data-chip-i');
+    const ln=[...svg.querySelectorAll('line[data-line-i="'+i+'"]')][0];
+    if(!ln)return;
+    const lx=d2Num(ln,'x1'),ly=d2Num(ln,'y1'),ex=d2Num(ln,'x2'),ey=d2Num(ln,'y2');
+    const pw=d2Num(r,'width'),ph=d2Num(r,'height');
+    const pcx=d2Num(r,'x')+pw/2,pcy=d2Num(r,'y')+ph/2;
+    const vx=ex-lx,vy=ey-ly,L2=vx*vx+vy*vy||1,Ld=Math.sqrt(L2)||1;
+    map[i]={t:((pcx-lx)*vx+(pcy-ly)*vy)/L2,perp:((pcx-lx)*vy-(pcy-ly)*vx)/Ld}});
+  d2ChipHome={svg:svg,map:map};
+  return map}
+function d2ClearAllChips(svg){
+  const homes=d2ChipHomes(svg);
+  const chips=[...svg.querySelectorAll('rect[data-chip-i]')].map(r=>{
+    const i=r.getAttribute('data-chip-i');
+    const ln=[...svg.querySelectorAll('line[data-line-i="'+i+'"]')][0];
+    const text=[...svg.querySelectorAll('text[data-chip-i="'+i+'"]')][0];
+    if(!ln||!homes[i])return null;
+    const pw=d2Num(r,'width'),ph=d2Num(r,'height');
+    return {rect:r,text:text,pw:pw,ph:ph,
+            lx:d2Num(ln,'x1'),ly:d2Num(ln,'y1'),ex:d2Num(ln,'x2'),ey:d2Num(ln,'y2'),
+            t:homes[i].t,perp:homes[i].perp,
+            dx:text?d2Num(text,'x')-(d2Num(r,'x')+pw/2):0,
+            dy:text?d2Num(text,'y')-(d2Num(r,'y')+ph/2):0}}).filter(Boolean);
+  for(let pass=0;pass<2;pass++)chips.forEach(c=>{
+    const vx=c.ex-c.lx,vy=c.ey-c.ly,Ld=Math.hypot(vx,vy)||1;
+    const px=c.lx+vx*c.t+(-vy/Ld)*c.perp, py=c.ly+vy*c.t+(vx/Ld)*c.perp;
+    const q=d2ClearChip(svg,c,c.lx,c.ly,c.ex,c.ey,px,py);
+    if(Math.abs(q[0]-px)<0.05&&Math.abs(q[1]-py)<0.05&&
+       Math.abs(d2Num(c.rect,'x')+c.pw/2-px)<0.05&&Math.abs(d2Num(c.rect,'y')+c.ph/2-py)<0.05)return;
+    c.rect.setAttribute('x',(q[0]-c.pw/2).toFixed(1));
+    c.rect.setAttribute('y',(q[1]-c.ph/2).toFixed(1));
+    if(c.text){c.text.setAttribute('x',(q[0]+c.dx).toFixed(1));c.text.setAttribute('y',(q[1]+c.dy).toFixed(1))}})}
+function d2SyncExports(){
+  const svg=d2Svg();if(!svg)return;
+  if(diagData&&typeof diagData==='object')diagData.svg=new XMLSerializer().serializeToString(svg)}
+function d2Hit(svg,p){
+  let best=null,bd=1e9;
+  svg.querySelectorAll('circle[data-residue]').forEach(c=>{
+    const d=Math.hypot(p.x-d2Num(c,'cx'),p.y-d2Num(c,'cy'));
+    if(d<=d2Num(c,'r')+4&&d<bd){bd=d;best=c}});
+  return best}
+function d2Attach(){
+  const svg=d2Svg();if(!svg)return;
+  d2Pristine=new XMLSerializer().serializeToString(svg);
+  d2ChipHome=null;
+  svg.style.touchAction='none';
+  const off=d2PosOffsets();
+  Object.keys(off).forEach(res=>{
+    const c=d2By(svg,'circle','data-residue',res)[0];
+    if(c)d2Place(d2Plan(svg,c),+c.getAttribute('cx')+off[res][0],+c.getAttribute('cy')+off[res][1])});
+  if(!svg.dataset.d2drag){
+    svg.dataset.d2drag='1';
+    svg.addEventListener('mousedown',ev=>{
+      if(ev.button!==0)return;
+      const p=d2Point(svg,ev),hit=d2Hit(svg,p);
+      if(!hit)return;
+      const plan=d2Plan(svg,hit);
+      d2Drag={plan,start:p,moved:0};
+      ev.preventDefault();ev.stopPropagation();
+      window.addEventListener('mousemove',d2OnMove);
+      window.addEventListener('mouseup',d2OnUp,{once:true})});
+}
+  d2SyncExports();d2PosSyncButton()}
+function d2OnMove(ev){
+  if(!d2Drag)return;
+  const svg=d2Svg();if(!svg)return;
+  const p=d2Point(svg,ev),pl=d2Drag.plan;
+  let dx=p.x-d2Drag.start.x,dy=p.y-d2Drag.start.y;
+  const vb=(svg.getAttribute('viewBox')||'0 0 1100 860').split(/[ ,]+/).map(Number);
+  const W=vb[2]||1100,H=vb[3]||860;
+  let cx=Math.min(Math.max(pl.cx+dx,pl.r+2),W-pl.r-2);
+  let cy=Math.min(Math.max(pl.cy+dy,pl.r+2),H-pl.r-2);
+  d2Place(pl,cx,cy);
+  d2Drag.moved=Math.hypot(dx,dy);
+  d2SyncExports();ev.preventDefault()}
+function d2OnUp(){
+  window.removeEventListener('mousemove',d2OnMove);
+  if(!d2Drag)return;
+  const pl=d2Drag.plan;
+  if(d2Drag.moved>0.5){
+    const cx=d2Num(pl.circle,'cx'),cy=d2Num(pl.circle,'cy');
+    const off=d2PosOffsets(),prev=off[pl.res]||[0,0];
+    // the plan starts where the circle already was, so add this drag to what was there before:
+    // a second drag must not throw the first one away, and a redraw must land in the same place
+    off[pl.res]=[+(prev[0]+cx-pl.cx).toFixed(1),+(prev[1]+cy-pl.cy).toFixed(1)];
+    d2PosStore[D2POS_KEY()]=off;d2PosSave();d2PosSyncButton()}
+  d2Drag=null;d2SyncExports()}
+$('d2posreset').onclick=()=>{
+  delete d2PosStore[D2POS_KEY()];d2PosSave();
+  if(d2Pristine&&$('d2')){
+    $('d2').innerHTML=d2Pristine;
+    if(diagData&&typeof diagData==='object')diagData.svg=d2Pristine;
+    d2Attach()}
+  d2PosSyncButton()};
+
 // ---------- guide/selftest
 $('selftest').onclick=async()=>{$('stres').innerHTML='Running the known-protein check (3PTB redock, about 1-2 minutes)...';const {ok,j}=await J('/api/selftest',{});if(!ok){$('stres').innerHTML='<div class="alert a-bad">'+esc(j.error)+'</div>';return}startPoll(j.id)};
 // ---------- settings/about
@@ -1670,7 +1877,7 @@ J('/api/settings').then(r=>{if(!r.ok)return;const st=r.j.settings||{};
   if(r.j.display_problems&&r.j.display_problems.length)dispNote('These display settings were not usable and the defaults were used instead: '+r.j.display_problems.join(' '),true);
   const dg=st.diagram||{};
   D2=Object.assign({},D2DEF,{style:dg.style||'journal',preset:dg.preset||'journal',rescolor:dg.rescolor||'inter',bg:dg.bg||'light',font:dg.font||1,
-    rest:dg.rest||'on',distlabels:dg.distlabels||'off',labelfont:dg.labelfont||1,labelbold:dg.labelbold||'on',
+    rest:dg.rest||'on',distlabels:dg.distlabels||'off',hcarbon:dg.hcarbon||'keep',wedges:dg.wedges||'show',labelfont:dg.labelfont||1,labelbold:dg.labelbold||'on',
     labelformat:dg.labelformat||'upper',labelcolormode:dg.labelcolormode||'auto',labelcolorvalue:dg.labelcolorvalue||'#12233f',circlesize:dg.circlesize||1,linewidth:dg.linewidth||2,distfont:dg.distfont||1,distweight:dg.distweight||600,distcolormode:dg.distcolormode||'auto',distcolorvalue:dg.distcolorvalue||'#12233f'});
   window.__radarSettings=st.radar||{};if(typeof RADAR!=='undefined'){RADAR=Object.assign({},RADARDEF,window.__radarSettings);radarSync();if(admeRows.length)renderADME(admeRows)}D2.col=Object.assign({},D2DEF.col);
   Object.keys(D2.col).forEach(k=>{if(dg['col_'+k])D2.col[k]=dg['col_'+k]});d2Sync()}).catch(()=>{});
