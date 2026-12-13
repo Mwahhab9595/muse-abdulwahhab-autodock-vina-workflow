@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.5.8 (Muse edition)
+- The 2D interaction diagram has two new display choices, both under the diagram panel and both
+  leaving the drawing itself alone. The first decides whether the carbon-bound hydrogen that
+  carries stereo is drawn, with its own wedge, or left out. The second draws the stereochemical
+  wedge and hashed bonds as ordinary lines. Bond orders, double-bond geometry, heteroatom
+  hydrogens, the residue circles, the distance labels and the measured values are unchanged
+  whichever way the two are set, and both start on the current look.
+- Hydrogen is now hidden by default in the 3D view: every 3D preset starts without it, and the
+  "Ligand + protein H" switch in the Display panel still shows it whenever you want it, for the
+  ligand and for the protein. Hiding it changes nothing else - the interaction lines, their
+  endpoints and the distance labels stay exactly as they were, and the pocket surface comes out
+  the same either way.
+- Visible hydrogens are drawn as slim sticks with a rounded tip instead of a full-width tube with
+  a flat end.
+
 ## 2.5.7 (Muse edition)
 - The Display panel is regrouped so the everyday settings are the ones you see. Each of the two
   panels (3D view, 2D diagram) keeps its own four presets (Default, Publication, Presentation,
