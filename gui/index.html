@@ -481,7 +481,7 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
    <div><label>Protein colour</label><select data-d="pcolor"><option value="element">Default (single tone)</option><option value="residue">By residue type</option><option value="chain">By chain</option><option value="single">One colour I pick</option></select></div>
    <div><label>Ligand style</label><select data-d="lstyle"><option value="sticks">Sticks</option><option value="ball">Ball and stick</option><option value="spheres">Spheres</option><option value="lines">Lines</option></select></div>
    <div><label>Ligand colour (whole ligand)</label><select data-d="lcarbon"><option value="green">Green (default)</option><option value="white">White</option><option value="cyan">Cyan</option><option value="magenta">Magenta</option><option value="yellow">Yellow</option><option value="orange">Orange</option><option value="purple">Purple</option><option value="blue">Blue</option></select></div>
-   <div><label>Background</label><select data-d="bg"><option value="navy">Dark navy (default)</option><option value="white">White</option><option value="grey">Light grey</option><option value="custom">One colour I pick</option></select></div>
+   <div><label>Background</label><select data-d="bg"><option value="navy">Dark navy</option><option value="white">White (default)</option><option value="grey">Light grey</option><option value="custom">One colour I pick</option></select></div>
    <div><label>Surface</label><div class="chkrow" style="margin-top:2px"><label class="chk on"><input type="checkbox" id="surf" data-dchk="showsurf" style="width:auto">on</label><label class="chk on"><input type="checkbox" id="cut" data-dchk="cutfront" style="width:auto">cut front</label></div></div>
    <div><label>Residue labels</label><select data-d="labels"><option value="on">Shown</option><option value="off">Hidden</option></select></div>
    <div><label>Distance labels</label><select data-d="distlabels"><option value="on">Shown</option><option value="off">Hidden</option></select></div>
@@ -1625,9 +1625,10 @@ $('saveall').onclick=async()=>{
 function dl(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
 // The saved image carries the same thin strip that sits under the 3D view: same bars, same labels,
 // same order, drawn from the same list (legendChips) that built the strip on screen.
-function drawLegendStrip(ctx,W,H,chips){
-  if(!chips||!chips.length)return;
-  const fs=Math.max(12,Math.round(H*0.0205));
+function drawLegendStrip(ctx,W,H,chips,top,refH){
+  if(!chips||!chips.length)return 0;
+  const ref=refH||H;
+  const fs=Math.max(12,Math.round(ref*0.0205));
   const barW=Math.round(fs*1.35),barH=Math.max(3,Math.round(fs*0.34)),gap=Math.round(fs*1.15),inner=Math.round(fs*0.5);
   ctx.save();ctx.font=fs+'px "Segoe UI",Tahoma,Arial,sans-serif';
   const widths=chips.map(x=>barW+inner+Math.ceil(ctx.measureText(x.t).width));
@@ -1639,7 +1640,7 @@ function drawLegendStrip(ctx,W,H,chips){
   if(row.length){rows.push({row,rowW});maxW=Math.max(maxW,rowW)}
   const rowH=Math.round(fs*1.5);
   const bw=Math.min(W-Math.round(W*0.03),maxW+padX*2),bh=rows.length*rowH+padY*2;
-  const bx=Math.round(W*0.015),by=H-bh-Math.round(H*0.012);
+  const bx=Math.round(W*0.015),by=(top==null)?H-bh-Math.round(ref*0.012):top;
   const rr=(px,py,pw,ph,rad)=>{ctx.beginPath();if(ctx.roundRect)ctx.roundRect(px,py,pw,ph,rad);else ctx.rect(px,py,pw,ph)};
   ctx.globalAlpha=0.82;ctx.fillStyle='#0b1220';rr(bx,by,bw,bh,Math.round(fs*0.5));ctx.fill();
   ctx.globalAlpha=1;ctx.strokeStyle='#ffffff26';ctx.lineWidth=1;rr(bx,by,bw,bh,Math.round(fs*0.5));ctx.stroke();
@@ -1655,16 +1656,26 @@ function drawLegendStrip(ctx,W,H,chips){
       ctx.fillStyle='#8f9bc0';ctx.fillText(item.t,x,cy+1);
       x+=Math.ceil(ctx.measureText(item.t).width)});
   });
-  ctx.restore()}
+  ctx.restore();return bh}
 $('png3d').onclick=()=>{
   if(!v5)return;
   const uri=v5.pngURI();
   const img=new Image();
   img.onload=()=>{
     try{
-      const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
-      const x=c.getContext('2d');x.drawImage(img,0,0);
-      if(DISP.legend!=='off')drawLegendStrip(x,c.width,c.height,legendChips(curLegendTypes));
+      const chips=DISP.legend!=='off'?legendChips(curLegendTypes):[];
+      const c=document.createElement('canvas');c.width=img.width;
+      let band=0;
+      if(chips.length){
+        const probe=document.createElement('canvas');probe.width=img.width;probe.height=img.height;
+        const bh=drawLegendStrip(probe.getContext('2d'),img.width,img.height,chips)||0;
+        band=bh+2*Math.round(img.height*0.012);
+      }
+      c.height=img.height+band;
+      const x=c.getContext('2d');
+      if(band){x.fillStyle=bgColor();x.fillRect(0,0,c.width,c.height)}
+      x.drawImage(img,0,0);
+      if(band)drawLegendStrip(x,c.width,c.height,chips,img.height+Math.round(img.height*0.012),img.height);
       c.toBlob(b=>dl((curComp||'pose')+'_3D.png',b),'image/png');
     }catch(e){console.warn('legend failed, saving the plain image',e);
       fetch(uri).then(r=>r.blob()).then(b=>dl((curComp||'pose')+'_3D.png',b))}
@@ -1938,7 +1949,7 @@ async function loadAbout(){const {j}=await J('/api/about');
   $('aboutver').innerHTML=`<p style="margin:0 0 3px;color:var(--tx);font-size:14px"><b>${esc(j.app)}</b> version ${esc(j.version)}</p><p style="margin:0">Vina: ${esc(j.vina)}</p><p style="margin:0">Python ${esc(j.python)}; `+Object.entries(j.libs||{}).map(([k,v])=>esc(k)+' '+esc(v)).join(', ')+`</p>`;
   $('abouttext').innerHTML=`<pre style="max-height:none">${esc(j.about_md)}</pre>`;
   renderUpdState(readUpdState())}
-J('/api/about').then(r=>$('verlbl').textContent='v'+r.j.version);
+J('/api/about').then(r=>$('verlbl').textContent='V '+r.j.version);
 J('/api/settings').then(r=>{if(!r.ok)return;const st=r.j.settings||{};
   DISP=Object.assign({},DISPDEF,st.display||{});applyTheme(st.theme);dispSync();
   if(r.j.display_problems&&r.j.display_problems.length)dispNote('These display settings were not usable and the defaults were used instead: '+r.j.display_problems.join(' '),true);
