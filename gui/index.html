@@ -348,6 +348,9 @@ html[data-theme="light"] .chk{background:#fff;color:#334155;border-color:#c3d4e4
 html[data-theme="light"] .chk.on{background:#e6f0f4;border-color:#2a9db8;color:#0e2a47}
 html[data-theme="light"] .updrow{background:#eef6fb;border-color:#9fc4d8}
 html[data-theme="light"] .updstate b{color:#1c7a52}
+.saved-chip{font-size:12px;font-weight:600;color:var(--mut);margin-left:10px;white-space:normal}
+.runlist{display:grid;gap:9px;margin-top:12px}.runrow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:9px 13px}.runrow .note{margin:3px 0 0}
+#extchoose:not(.hide){margin-top:12px;align-items:end}#extviewhost .results-grid h2{margin-top:10px}
 </style></head><body>
 <header><div class="logo"><img src="/icon.png" alt="Abdulwahhab Vina Workflow icon"></div><div><h1>Abdulwahhab Vina Workflow</h1><small>Validated AutoDock Vina docking | runs entirely on your computer | <span id="verlbl"></span></small></div></header>
 <div class="app">
@@ -355,14 +358,17 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
  <div class="navlabel">Workflow</div>
  <button data-p="p1" class="on"><span class="num">1</span>Protein</button>
  <button data-p="p2"><span class="num">2</span>Compounds</button>
- <button data-p="p3"><span class="num">3</span>Validate &amp; box</button>
+ <button data-p="p3"><span class="num">3</span>Validate &amp; Set Box</button>
  <button data-p="p4"><span class="num">4</span>Run</button>
  <button data-p="p5"><span class="num">5</span>Results</button>
- <button data-p="padme"><span class="num">&#9877;</span>ADME &amp; likeness</button>
  <hr>
  <div class="navlabel tools">Tools</div>
- <button data-p="pg"><span class="num">?</span>Guide</button>
+ <button data-p="padme"><span class="num">&#9877;</span>ADME &amp; Likeness</button>
+ <button data-p="phist"><span class="num">&#8634;</span>Run History</button>
+ <button data-p="pext"><span class="num">&#9671;</span>Viewer</button>
+ <hr>
  <button data-p="ps"><span class="num">&#9881;</span>Settings</button>
+ <button data-p="pg"><span class="num">?</span>Guide</button>
  <button data-p="pa"><span class="num">i</span>About</button>
 </nav>
 <main>
@@ -400,7 +406,7 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
 </div></section>
 
 <section class="page hide" id="p3"><div class="grid2">
- <div class="card"><h2>3. Validate &amp; choose the box</h2>
+ <div class="card"><h2>3. Validate &amp; Set Box</h2>
   <label>How should the docking box be defined?</label>
   <div class="pillbar" id="bm">
    <span class="pill on" data-m="cocrystal">Co-crystal ligand</span><span class="pill" data-m="residues">Click residues in 3D</span>
@@ -438,7 +444,7 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
 </div></section>
 
 <section class="page hide" id="p5"><div class="card" id="resc">
- <h2>5. Results</h2><div id="noresult" class="note">No results yet. Run a docking first.</div>
+ <h2>5. Results <small class="saved-chip hide" id="savedchip"></small></h2><div id="noresult" class="note">No results yet. Run a docking first.</div>
  <div id="resbody" class="hide">
  <div id="valbox"></div><div class="kv" id="kv"></div>
  <div class="scroll" style="max-height:230px"><table id="tbl" class="res"></table></div>
@@ -453,6 +459,7 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="margin:0" id="reptitle">Report</h2><a class="btn ghost" id="repdl">Download report (Markdown)</a></div>
   <div class="md" id="rephtml"></div>
  </div>
+ <div id="localview"></div><div id="poseview">
  <div class="note" id="vt" style="font-weight:600;margin:8px 0 2px">Select a compound</div>
  <div class="pillbar wide" id="poselist"></div>
  <div class="grid2 results-grid" style="margin-top:8px">
@@ -526,6 +533,7 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
       <div><label>Picked text colour</label><input type="color" data-d2="labelcolorvalue" value="#12233f"></div>
      </div>
      <div class="chkrow"><label class="chk on"><input type="checkbox" data-d2="labelbold" style="width:auto"><b>Bold circle text</b></label></div>
+     <div class="chkrow"><label class="chk on"><input type="checkbox" data-d2="labelchain" style="width:auto" checked> Show chain in 2D labels</label></div>
      <p class="grouplabel">Circles, lines &amp; distance text</p>
      <div class="dispgrid">
       <div><label>Circle size <span id="d2csv">100%</span></label><input type="range" min="0.5" max="2.2" step="0.05" data-d2="circlesize" value="1"></div>
@@ -556,7 +564,23 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
     <button class="btn ghost" id="d2reset" type="button" style="margin-top:8px">Reset diagram look</button>
    </div>
    <div class="note">The 2D ligand orientation is fixed for every pose because it is a structure depiction, not the 3D pose orientation. Residues, interactions and distances do change with the selected pose.</div><div class="note" id="inote"></div></div>
- </div></div>
+ </div></div></div>
+</div></section>
+
+<section class="page hide" id="phist"><div class="card">
+ <h2>Run History</h2>
+ <p class="note">Open a run saved by this app on this device. Pick a compound and pose in Results without running docking again.</p>
+ <div class="note" id="historymsg" role="status"></div>
+ <div id="historylist" class="runlist"></div>
+</div></section>
+
+<section class="page hide" id="pext"><div class="card">
+ <h2>Viewer <small class="saved-chip">External docked complex</small></h2>
+ <p class="note">Choose one combined PDB containing the receptor and docked ligand. For multiple poses, each MODEL must contain a complete complex. Choose the docked ligand if the file contains several groups. Nothing is docked again or added to Run History.</p>
+ <div class="row"><div><label for="extfile">Complex PDB file</label><input type="file" id="extfile" accept=".pdb"></div><div><button class="btn" type="button" id="extload">Read PDB</button></div></div>
+ <div id="extchoose" class="row hide"><div><label for="extmodel">Model / pose</label><select id="extmodel"></select></div><div><label for="extlig">Ligand</label><select id="extlig"></select></div><div><button class="btn ghost" type="button" id="extview">View selected pose</button></div></div>
+ <p id="extmsg" class="note" role="status"></p>
+ <div id="extviewhost"></div>
 </div></section>
 
 <section class="page hide" id="padme"><div class="card">
@@ -622,6 +646,7 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
  <li>Structure did not download: check the internet, or upload the .pdb file.</li>
  <li>A compound is rejected: fix the structure (single molecule, valid atoms) and add it again.</li>
  <li>Anything unclear: open Run &gt; Technical log and send it to your instructor.</li></ul>
+ <p class="note"><b>Run History</b> reopens saved results with their 2D/3D views without docking again. <b>Viewer</b> opens a combined external protein–ligand PDB separately. For multiple poses use a full complex per MODEL block. If ligand bonds cannot be read, only its 3D coordinates are shown.</p>
  <p class="note">Your files stay on this computer. Runs are saved in <code>AbdulwahhabVinaWorkflow\runs</code> in your user folder. Internet is only used to download PDB files and to check for updates.</p>
 </div></section>
 
@@ -657,14 +682,14 @@ const D2PRESETS={
  slate_plum:{bg:'light',col:{bg:'#f8f7fa',circle_hydrophobic:'#e0aa4e',circle_polar:'#35a3a5',circle_positive:'#5b84c9',circle_negative:'#d95d6a',circle_pocket:'#a7b0c2',circle_border:'#4b5875',hbond:'#4f7fa8',hydrophobic:'#a97a3f',ionic:'#b04a5a',pi:'#7a6a9c'}},
  publication:{bg:'light',col:{bg:'#ffffff',circle_hydrophobic:'#e69f00',circle_polar:'#009e8c',circle_positive:'#0072b2',circle_negative:'#d55e00',circle_pocket:'#b9c4cf',circle_border:'#334155',hbond:'#0072b2',hydrophobic:'#e69f00',ionic:'#d55e00',pi:'#666666'}},
  midnight_teal:{bg:'dark',col:{bg:'#071a1f',circle_hydrophobic:'#d99a2b',circle_polar:'#1fae9d',circle_positive:'#3f8fd2',circle_negative:'#e05a4a',circle_pocket:'#2c5468',circle_border:'#5fb3ad',hbond:'#45c4b0',hydrophobic:'#d2a24c',ionic:'#e07a63',pi:'#93b8cc'}}};
-const D2DEF={style:'journal',preset:'journal',rescolor:'inter',bg:'light',font:1,rest:'on',distlabels:'off',hcarbon:'keep',wedges:'show',labelfont:1,labelbold:'on',labelformat:'upper',labelcolormode:'auto',labelcolorvalue:'#12233f',circlesize:1,linewidth:2,distfont:1,distweight:600,distcolormode:'auto',distcolorvalue:'#12233f',
+const D2DEF={style:'journal',preset:'journal',rescolor:'inter',bg:'light',font:1,rest:'on',distlabels:'off',hcarbon:'keep',wedges:'show',labelfont:1,labelbold:'on',labelformat:'upper',labelchain:'on',labelcolormode:'auto',labelcolorvalue:'#12233f',circlesize:1,linewidth:2,distfont:1,distweight:600,distcolormode:'auto',distcolorvalue:'#12233f',
   col:Object.assign({},D2PRESETS.journal.col)};
 let D2=JSON.parse(JSON.stringify(D2DEF));
 function d2Query(){
   const p=new URLSearchParams();
   p.set('d_style',D2.style);p.set('d_preset',D2.preset);p.set('d_rescolor',D2.rescolor);p.set('d_bg',D2.bg);p.set('d_font',D2.font);
   p.set('d_rest',D2.rest);p.set('d_distlabels',D2.distlabels);
-  p.set('d_labelfont',D2.labelfont);p.set('d_labelbold',D2.labelbold);p.set('d_labelformat',D2.labelformat);
+  p.set('d_labelfont',D2.labelfont);p.set('d_labelbold',D2.labelbold);p.set('d_labelformat',D2.labelformat);p.set('d_labelchain',D2.labelchain);
   p.set('d_labelcolormode',D2.labelcolormode);p.set('d_labelcolorvalue',D2.labelcolorvalue);
   p.set('d_circlesize',D2.circlesize);p.set('d_linewidth',D2.linewidth);p.set('d_distfont',D2.distfont);p.set('d_distweight',D2.distweight);p.set('d_distcolormode',D2.distcolormode);p.set('d_distcolorvalue',D2.distcolorvalue);
   Object.keys(D2.col).forEach(k=>p.set('d_col_'+k,D2.col[k]));
@@ -679,14 +704,17 @@ function d2Sync(){
   $('d2fv').textContent=Math.round((+D2.font||1)*100)+'%';
   const lf=$('d2lfv');if(lf)lf.textContent=Math.round((+D2.labelfont||1)*100)+'%';
   const cs=$('d2csv');if(cs)cs.textContent=Math.round((+D2.circlesize||1)*100)+'%';const lw=$('d2lwv');if(lw)lw.textContent=(+D2.linewidth||2).toFixed(2).replace(/0+$/,'').replace(/\.$/,'.0');const df=$('d2dfv');if(df)df.textContent=Math.round((+D2.distfont||1)*100)+'%';const dw=$('d2dwv');if(dw)dw.textContent=D2.distweight||600;syncD2Chips()}
-let __d2=null,__d2tok=0;
+let __d2=null,__d2tok=0,openingPose=false;
+function diagramSettings(){
+  const dg={style:D2.style,preset:D2.preset,rescolor:D2.rescolor,bg:D2.bg,font:D2.font,rest:D2.rest,distlabels:D2.distlabels,hcarbon:D2.hcarbon,wedges:D2.wedges,labelfont:D2.labelfont,labelbold:D2.labelbold,labelformat:D2.labelformat,labelchain:D2.labelchain,labelcolormode:D2.labelcolormode,labelcolorvalue:D2.labelcolorvalue,circlesize:D2.circlesize,linewidth:D2.linewidth,distfont:D2.distfont,distweight:D2.distweight,distcolormode:D2.distcolormode,distcolorvalue:D2.distcolorvalue};
+  Object.keys(D2.col).forEach(k=>dg['col_'+k]=D2.col[k]);return dg}
 function d2Apply(){clearTimeout(__d2);__d2=setTimeout(()=>{
-  const dg={style:D2.style,preset:D2.preset,rescolor:D2.rescolor,bg:D2.bg,font:D2.font,rest:D2.rest,distlabels:D2.distlabels,hcarbon:D2.hcarbon,wedges:D2.wedges,labelfont:D2.labelfont,labelbold:D2.labelbold,labelformat:D2.labelformat,labelcolormode:D2.labelcolormode,labelcolorvalue:D2.labelcolorvalue,circlesize:D2.circlesize,linewidth:D2.linewidth,distfont:D2.distfont,distweight:D2.distweight,distcolormode:D2.distcolormode,distcolorvalue:D2.distcolorvalue};
-  Object.keys(D2.col).forEach(k=>dg['col_'+k]=D2.col[k]);
-  J('/api/settings',{diagram:dg}).catch(()=>{});
+  const dg=diagramSettings();J('/api/settings',{diagram:dg}).catch(()=>{});
   refreshDiagram()},140)}
 async function refreshDiagram(){
+  if(viewSource==='external'){if(externalSelection)await showExternal(externalSelection,true);return}
   if(!jid||!curComp)return;
+  if(openingPose)return;
   const tok=++__d2tok;
   try{
     const {ok,j}=await J(`/api/diagram?id=${jid}&compound=${encodeURIComponent(curComp)}&pose=${curPose}&${d2Query()}`);
@@ -714,12 +742,21 @@ function applyTheme(t){document.documentElement.dataset.theme=(t==='light')?'lig
 let curLegendTypes=[];
 let jid=null,timer=null,comps=[],chains=[],cinfo=null,pdbText=null,boxM='cocrystal',selRes=new Set(),boxRes=null,pockIdx=1,curComp=null,curPose=1,poseData=null,recText=null,diagData=null,v1=null,v3=null,v5=null,structCache=null,seqCache=null,ligCodes=null,ligCopy=null,pocketList=null,selPaint=new Set(),dragStart=null,dragMode=true,pepNote='';
 function goto(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('hide',x.id!==p));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
- if(p==='p5'&&jid&&!__resShown&&$('resbody').classList.contains('hide')){__resShown=true;show()}
+ if(p==='p5'){
+   if(viewSource!=='local'){mountPoseView('local');show()}
+   else if(jid&&!__resShown)show();
+   else if(v5&&v5.resize)v5.resize();
+ }
+ if(p==='pext'){
+   if(viewSource!=='external'){mountPoseView('external');if(externalSelection)showExternal(externalSelection)}
+   else if(v5&&v5.resize)v5.resize();
+ }
+ if(p==='phist')loadHistory();
  if(p==='p3')enterP3();if(p==='p4')summary();if(p==='pa')loadAbout();if(p==='ps')loadSettings()}
-let __resShown=false;
+let __resShown=false, viewSource="local", viewEpoch=0, activeRunId=null, selectedFromHistory=false, externalSelection=null, externalSession=null, extReadEpoch=0;
 // a finished run from an earlier session is still on disk: keep its id so Results can show it again
 (async()=>{try{const {j}=await J('/api/jobs');const done=(j||[]).filter(x=>x.state==='finished').sort((a,b)=>b.id.localeCompare(a.id));
- if(!jid&&done.length){jid=done[0].id}}catch(e){}})();
+ if(!jid&&done.length){jid=done[0].id;if(!$('p5').classList.contains('hide'))show()}}catch(e){}})();
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>goto(b.dataset.p));
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>goto(b.dataset.go));
 function renderC(){
@@ -1030,16 +1067,17 @@ $('go').onclick=async()=>{
   if(boxM==='manual'){const x=boxPayload();b.box_center=x.center;b.box_size=x.size}
   const {ok,j}=await J('/api/run',b);if(!ok){showErr(j.error);return}
   startPoll(j.id)};
-function startPoll(id){jid=id;$('go').disabled=true;$('errbox').classList.add('hide');$('errbox').textContent='';$('stoplab').classList.remove('hide');$('stopsoft').classList.remove('hide');$('stophard').classList.remove('hide');
+function startPoll(id){activeRunId=id;$('go').disabled=true;$('errbox').classList.add('hide');$('errbox').textContent='';$('stoplab').classList.remove('hide');$('stopsoft').classList.remove('hide');$('stophard').classList.remove('hide');
   $('stopsoft').disabled=false;$('stopsoft').textContent='After current';clearInterval(timer);timer=setInterval(poll,1500);poll()}
 function showErr(m){$('errbox').classList.remove('hide');$('errbox').textContent=m}
-$('stopsoft').onclick=async()=>{const {j}=await J('/api/cancel',{id:jid,mode:'soft'});
+$('stopsoft').onclick=async()=>{const {j}=await J('/api/cancel',{id:activeRunId,mode:'soft'});
   if(j&&j.mode==='after_current'){$('stopsoft').disabled=true;const m=$('pt').textContent.match(/compounds: (\d+)\/(\d+)/);$('stopsoft').textContent='Stopping: '+(m?m[1]+' of '+m[2]:'...');
    $('pt').textContent='Stopping after the current compound. Its result will be saved.'}};
-$('stophard').onclick=async()=>{const {j}=await J('/api/cancel',{id:jid,mode:'now'});
+$('stophard').onclick=async()=>{const {j}=await J('/api/cancel',{id:activeRunId,mode:'now'});
   if(j&&j.mode==='now'){$('stophard').disabled=true;$('stopsoft').disabled=true}};
 async function poll(){
-  const {j:s}=await J('/api/status?id='+jid);
+  const id=activeRunId;if(!id)return;
+  const {ok,j:s}=await J('/api/status?id='+id);if(!ok||id!==activeRunId)return;
   const pct=s.total?Math.round(100*s.done/s.total):0;$('pb').style.width=(s.state==='finished'?100:pct)+'%';
   const m={running:['b-run','Running'],stopping:['b-warn','Stopping'],stopped:['b-warn','Stopped'],finished:['b-ok','Finished'],failed:['b-bad','Failed'],cancelled:['b-warn','Stopped now']}[s.state]||['b-run','Running'];
   $('st').className='badge '+m[0];$('st').textContent=m[1];
@@ -1053,24 +1091,123 @@ async function poll(){
    if(s.state==='failed')showErr(s.friendly||'The run stopped with an error. Open the technical log below.');
    if(s.state==='stopped')showErr('You stopped this run. No new compound was started, and every compound that finished is included in the results below.');
    if(s.state==='cancelled')showErr('You stopped this run immediately. The compound that was being docked was not saved; the compounds that had already finished are in the results below.');
-   await show();if(s.state==='finished'||s.state==='stopped'||s.state==='cancelled')goto('p5')}
+   activeRunId=null;
+   if(s.state==='finished'||s.state==='stopped'||s.state==='cancelled'||!jid){jid=id;selectedFromHistory=false;__resShown=false;goto('p5')}
+   else if(s.state==='failed'){const {j:r}=await J('/api/results?id='+id);if(r.selftest)showStability(r)}}
   else if(s.state==='running'&&pct===0&&s.log.some(l=>l.includes('validating')))$('pt').textContent+=' | validating...'}
+async function showStability(r){const v=r.validation, ok=v&&v.protocol_validated;
+  $('stres').innerHTML=ok?`<div class="alert a-ok">Stability check passed: known protein 3PTB, re-docking RMSD ${v.redock_top_rmsd} &Aring; (limit 2). Vina: ${esc((await J('/api/about')).j.vina)}.</div>`:'<div class="alert a-bad">Stability check FAILED. Do not use the program for real work until this is fixed. Send the technical log to your instructor.</div>'}
+function cancelD2Drag(){if(d2Drag){window.removeEventListener('mousemove',d2OnMove);window.removeEventListener('mouseup',d2OnUp);d2Drag=null}}
+function mountPoseView(source){
+  if(viewSource!==source){cancelD2Drag();viewEpoch++;__d2tok++;openingPose=false;viewSource=source;poseData=null;diagData=null;recText=null;curComp=null;curPose=1;
+    $('poseview').classList.add('hide');$('v5').replaceChildren();v5=null;ligModel=null;
+    $('poselist').replaceChildren();$('d2').replaceChildren();$('inote').textContent='';$('leg5').replaceChildren();$('vt').textContent='';}
+  $(source==='local'?'localview':'extviewhost').after($('poseview'));
+}
 async function show(){
-  const {j:r}=await J('/api/results?id='+jid);const v=r.validation;__resShown=true;
-  if(r.selftest){const ok=v&&v.protocol_validated;$('stres').innerHTML=ok?`<div class="alert a-ok">Stability check passed: known protein 3PTB, re-docking RMSD ${v.redock_top_rmsd} &Aring; (limit 2). Vina: ${esc((await J('/api/about')).j.vina)}.</div>`:'<div class="alert a-bad">Stability check FAILED. Do not use the program for real work until this is fixed. Send the technical log to your instructor.</div>'}
-  if(!v&&!r.ranked.length)return;
-  $('noresult').classList.add('hide');$('resbody').classList.remove('hide');
-  let h='';
-  if(v){ if(v.protocol_validated) h=`<div class="alert a-ok">Validation passed: re-docking RMSD = ${v.redock_top_rmsd} &Aring; (limit 2 &Aring;).</div>`;
-   else h=`<div class="alert a-bad">Validation did not pass or was not possible. ${r.ranked.length?'These results are exploratory (UNVALIDATED).':'Docking stopped before ranking compounds.'} ${esc(v.validation_note||'')}</div>`;
-   if(v.box_note)h+=`<div class="alert a-warn">${esc(v.box_note)}</div>`}
-  $('valbox').innerHTML=h;
-  $('kv').innerHTML=v?`<div><b>${esc(v.target)}</b><span>Target</span></div><div><b>${v.redock_top_rmsd??'-'}</b><span>RMSD (&Aring;)</span></div><div><b>${r.ranked.length}</b><span>Compounds ranked</span></div>`:'';
-  rankRows=r.ranked||[];renderTable();
-  intData=null;$('tabbox').classList.add('hide');$('repbox').classList.add('hide');
-  $('zip').href='/api/zip?id='+jid;$('fcsv').href='/api/file?id='+jid+'&name=ranked.csv';$('fpdb').href='/api/file?id='+jid+'&name=best_poses.pdb';
-  poseData=(await J('/api/poses?id='+jid)).j;recText=await (await fetch('/api/receptor?id='+jid)).text();
-  if(r.ranked.length){const f=document.querySelector('#tbl tr[data-c]');if(f)f.click()}
+  if(viewSource!=='local')return;
+  const id=jid, fromHistory=selectedFromHistory, epoch=++viewEpoch;
+  __resShown=true;__d2tok++;openingPose=false;cancelD2Drag();
+  $('savedchip').classList.add('hide');$('resbody').classList.add('hide');$('poseview').classList.add('hide');
+  $('noresult').classList.remove('hide');$('noresult').textContent=id?'Opening results…':'No results yet. Run a docking first.';
+  if(!id)return;
+  try{
+    const {ok,j:r}=await J('/api/results?id='+id);
+    if(epoch!==viewEpoch)return;
+    if(!ok){__resShown=false;$('noresult').textContent=r.error||'Could not open these results.';return}
+    const v=r.validation;
+    if(r.selftest)showStability(r);
+    if(!v&&!r.ranked.length){$('noresult').textContent='No ranked poses were saved in this run.';return}
+    const chip=$('savedchip'), saved=r.restored||fromHistory;chip.textContent=saved?'Saved on this device'+(r.run_date?' · '+r.run_date:''):'';chip.classList.toggle('hide',!saved);
+    $('noresult').classList.add('hide');$('resbody').classList.remove('hide');
+    let h='';
+    if(v){if(v.protocol_validated)h=`<div class="alert a-ok">Validation passed: re-docking RMSD = ${esc(v.redock_top_rmsd)} &Aring; (limit 2 &Aring;).</div>`;
+      else h=`<div class="alert a-bad">Validation did not pass or was not possible. ${r.ranked.length?'These results are exploratory (UNVALIDATED).':'Docking stopped before ranking compounds.'} ${esc(v.validation_note||'')}</div>`;
+      if(v.box_note)h+=`<div class="alert a-warn">${esc(v.box_note)}</div>`}
+    $('valbox').innerHTML=h;
+    $('kv').innerHTML=v?`<div><b>${esc(v.target)}</b><span>Target</span></div><div><b>${esc(v.redock_top_rmsd??'-')}</b><span>RMSD (&Aring;)</span></div><div><b>${r.ranked.length}</b><span>Compounds ranked</span></div>`:'';
+    intData=null;curComp=null;curPose=1;poseData=null;diagData=null;rankRows=r.ranked||[];renderTable();
+    $('tabbox').classList.add('hide');$('repbox').classList.add('hide');$('savemsg').textContent='';
+    $('zip').href='/api/zip?id='+id;$('fcsv').href='/api/file?id='+id+'&name=ranked.csv';$('fpdb').href='/api/file?id='+id+'&name=best_poses.pdb';
+    if(!rankRows.length)return;
+    const [poses, rec]=await Promise.all([J('/api/poses?id='+id), fetch('/api/receptor?id='+id).then(r=>r.text())]);
+    if(epoch!==viewEpoch)return;
+    poseData=poses.j;recText=rec;
+    const row=rankRows.find(r=>(poseData[r.compound]||[]).length);
+    if(row){$('poseview').classList.remove('hide');await openComp(row.compound,+(row.pose||1))}
+  }catch(e){if(epoch===viewEpoch){__resShown=false;$('noresult').classList.remove('hide');$('noresult').textContent='Could not read the saved run.';console.error(e)}}
+}
+
+async function loadHistory(){
+  const note=$('historymsg'), list=$('historylist');note.textContent='Reading saved runs…';list.replaceChildren();
+  try{
+    const {ok,j}=await J('/api/history');if(!ok)throw Error(j.error||'Could not read saved runs.');
+    note.textContent=j.runs.length?'Run times are local to this device. Incomplete runs are left untouched.':'No saved runs yet.';
+    for(const r of j.runs){
+      const row=document.createElement('div');row.className='runrow';
+      const label=document.createElement('div'), name=document.createElement('b'), meta=document.createElement('p');meta.className='note';
+      name.textContent=r.target||'Saved run';meta.textContent=r.date+(r.available?' · '+r.count+(r.count===1?' compound':' compounds'):' · No complete saved poses');label.append(name,meta);
+      const b=document.createElement('button');b.type='button';b.className='btn ghost';b.textContent='Open results';b.disabled=!r.available;
+      b.onclick=async()=>{b.disabled=true;try{const {ok,j}=await J('/api/history/open',{id:r.id});if(!ok)throw Error(j.error||'Could not open these results.');
+        if($('phist').classList.contains('hide'))return;
+        jid=j.id;selectedFromHistory=true;__resShown=false;goto('p5')}catch(e){note.textContent=e.message}finally{b.disabled=false}};
+      row.append(label,b);list.append(row);
+    }
+  }catch(e){note.textContent=e.message}
+}
+
+function clearExternalView(){
+  externalSelection=null;__d2tok++;viewEpoch++;cancelD2Drag();
+  if(viewSource==='external'){
+    $('poseview').classList.add('hide');$('d2').replaceChildren();$('v5').replaceChildren();v5=null;ligModel=null;
+    diagData=null;curComp=null;recText=null;poseData=null;
+  }
+}
+function populateExternalLigands(){
+  const m=externalSession&&externalSession.models[+$('extmodel').value-1];
+  $('extlig').replaceChildren();if(!m)return;
+  if(m.ligands.length>1)$('extlig').add(new Option('Choose the docked ligand…',''));
+  m.ligands.forEach((l,i)=>$('extlig').add(new Option(l,i+1)));
+  $('extview').disabled=!$('extlig').value;
+}
+$('extfile').onchange=()=>{extReadEpoch++;externalSession=null;$('extchoose').classList.add('hide');$('extmsg').textContent='';clearExternalView()};
+$('extload').onclick=async()=>{
+  const f=$('extfile').files[0], note=$('extmsg');
+  if(!f||!f.name.toLowerCase().endsWith('.pdb')||f.size>12000000||!f.size){note.textContent='Choose a nonempty .pdb file of up to 12 MB.';return}
+  const epoch=++extReadEpoch;
+  clearExternalView();externalSession=null;$('extchoose').classList.add('hide');note.textContent='Reading PDB…';
+  try{
+    const {ok,j}=await J('/api/external/import',{pdb:await f.text()});if(epoch!==extReadEpoch)return;
+    if(!ok)throw Error(j.error||'Could not open this PDB.');
+    externalSession=j;$('extmodel').replaceChildren();
+    j.models.forEach((m,i)=>$('extmodel').add(new Option(m.number===null?'Pose 1 (one complex)':'Model '+m.number,i+1)));
+    populateExternalLigands();$('extchoose').classList.remove('hide');note.textContent='Choose the model and ligand, then select View selected pose.';
+  }catch(e){if(epoch===extReadEpoch)note.textContent=e.message}
+};
+$('extmodel').onchange=()=>{clearExternalView();populateExternalLigands();$('extmsg').textContent='Select View selected pose.'};
+$('extlig').onchange=()=>{clearExternalView();$('extview').disabled=!$('extlig').value;$('extmsg').textContent='Select View selected pose.'};
+$('extview').onclick=()=>{if(externalSession&&$('extlig').value){
+  externalSelection={token:externalSession.token,pose:+$('extmodel').value,ligand:+$('extlig').value};showExternal(externalSelection)}};
+async function showExternal(sel,keepView=false){
+  if(viewSource!=='external')return;
+  const epoch=++viewEpoch;
+  $('extmsg').textContent='Opening selected pose…';
+  try{
+    const {ok,j}=await J('/api/external/view',{...sel,diagram:diagramSettings()});
+    if(epoch!==viewEpoch)return;
+    if(!ok)throw Error(j.error||'Could not display this pose.');
+    $('poseview').classList.remove('hide');$('poselist').replaceChildren();
+    $('vt').textContent=(j.model===null?'Pose 1':'Model '+j.model)+' · '+j.name+(j.vina_remark===null?'':' · Original score in PDB (Vina): '+j.vina_remark+' kcal/mol');
+    curComp=j.name;curPose=sel.pose;recText=j.receptor;
+    poseData=Object.fromEntries([[curComp,[{pose:curPose,pdb:j.pdb,external:true,explicitBonds:!!j.svg}]]]);
+    diagData=j.svg?j:null;
+    if(j.svg){$('d2').innerHTML=j.svg;d2Attach()}
+    else{$('d2').innerHTML='<p style="padding:20px;color:#344056">No reliable 2D diagram is available for this PDB.</p>';d2Pristine=null;$('d2posreset').disabled=true}
+    $('svgdl').disabled=!diagData;$('pngdl').disabled=!diagData;
+    $('inote').textContent=j.notice;
+    $('extmsg').textContent=j.svg?'Viewing the original PDB coordinates. No docking was run.':j.notice;
+    curLegendTypes=[...new Set(j.interactions.map(i=>i.type))];draw5(curEnt(),keepView);$('leg5').innerHTML=legHTML(curLegendTypes);
+  }catch(e){if(epoch===viewEpoch){$('extmsg').textContent=e.message;$('poseview').classList.add('hide')}}
 }
 const ICOL={hbond:'#2a9db8',hydrophobic:'#c9a45c',pi:'#7a8ba8',ionic:'#c0392b'};
 const ILAB={hbond:'Hydrogen bond',hydrophobic:'Hydrophobic',pi:'Pi stacking',ionic:'Ionic / salt bridge'};
@@ -1105,14 +1242,18 @@ function renderTable(){
     if(sel){const pp=(pd[x.compound]||[]).find(y=>+y.pose===+curPose);
       if(pp){row.pose=pp.pose;row.vina=(+pp.vina).toFixed(2);row.score=pp.score;row.polar_contacts=pp.polar_contacts;row.clashes=pp.clashes;
         if(+pp.pose!==+x.pose){row.le='';row.key_recovery=''}}}
-    return '<tr data-c="'+esc(x.compound)+'" data-p="'+row.pose+'"'+(sel?' class="sel"':'')+'>'+cols.map(c=>`<td class="${c=='vina'?'sc':''}">${esc(row[c]??'')}</td>`).join('')+'</tr>'}).join('');
+    return '<tr data-c="'+esc(x.compound)+'" data-p="'+esc(row.pose??'')+'"'+(sel?' class="sel"':'')+'>'+cols.map(c=>`<td class="${c=='vina'?'sc':''}">${esc(row[c]??'')}</td>`).join('')+'</tr>'}).join('');
   $('tbl').innerHTML=rankRows.length?'<tr>'+cols.map(c=>`<th>${names[c]}</th>`).join('')+'</tr>'+body:'';
   document.querySelectorAll('#tbl tr[data-c]').forEach(tr=>tr.onclick=()=>openComp(tr.dataset.c,+tr.dataset.p));
 }
-async function openComp(c,p){curComp=c;curPose=p;markEntry(c,p);$('vt').textContent=c;if(rankRows.length)renderTable();
+async function openComp(c,p){if(viewSource!=='local'||!poseData)return;const epoch=++__d2tok;openingPose=true;cancelD2Drag();curComp=c;curPose=p;markEntry(c,p);$('vt').textContent=c;if(rankRows.length)renderTable();
   const ps=poseData[c]||[];$('poselist').innerHTML=ps.map(x=>`<span class="pill ${x.pose===curPose?'on':''}" data-p="${x.pose}">Pose ${x.pose} | ${x.vina.toFixed(2)}</span>`).join('');
   document.querySelectorAll('#poselist .pill').forEach(e=>e.onclick=()=>openComp(c,+e.dataset.p));
-  const {ok,j}=await J(`/api/diagram?id=${jid}&compound=${encodeURIComponent(c)}&pose=${p}&${d2Query()}`);
+  const query=d2Query();
+  const {ok,j}=await J(`/api/diagram?id=${jid}&compound=${encodeURIComponent(c)}&pose=${p}&${query}`).catch(()=>({ok:false,j:{error:'Could not load the diagram.'}}));
+  if(epoch!==__d2tok||viewSource!=='local')return;
+  openingPose=false;
+  $('svgdl').disabled=!ok;$('pngdl').disabled=!ok;
   if(ok){diagData=j;$('d2').innerHTML=j.svg;d2Attach();const n={};j.interactions.forEach(i=>n[i.type]=(n[i.type]||0)+1);
    $('inote').textContent='Detected: '+(Object.entries(n).map(([k,v])=>v+' '+ILAB[k]).join(', ')||'no interactions')+'. The dashed pale circles are the other pocket residues, placed by their real projected position in the pocket (any atom within 5.5 A of the pose). Rule-based geometry (distance cut-offs, no hydrogen-bond angle check); a guide, not proof. The 2D ligand orientation stays fixed between poses; residues, interactions and distances follow the selected pose.'}
   else {diagData=null;$('d2').innerHTML='<div class="note" style="padding:20px;color:#555">'+esc(j.error||'')+'</div>'}
@@ -1120,7 +1261,8 @@ async function openComp(c,p){curComp=c;curPose=p;markEntry(c,p);$('vt').textCont
   curLegendTypes=types;$('leg5').innerHTML=legHTML(types);
   draw5(ps.find(x=>x.pose===p));
   if(!$('tabbox').classList.contains('hide'))showTable(false);
-  else if(!$('repbox').classList.contains('hide'))showReport(false)}
+  else if(!$('repbox').classList.contains('hide'))showReport(false);
+  if(query!==d2Query())refreshDiagram()}
 let ligModel=null;
 const CARBON={green:'greenCarbon',white:'whiteCarbon',cyan:'cyanCarbon',magenta:'magentaCarbon',yellow:'yellowCarbon',orange:'orangeCarbon',purple:'purpleCarbon',blue:'blueCarbon'};
 // v1.8.0: the ligand is drawn as inFront shapes (cylinders and spheres), so the pocket surface, the
@@ -1133,7 +1275,7 @@ function ligAtomColor(a){const chosen=CARBON_HEX[DISP.lcarbon]||CARBON_HEX.green
   if(DISP.lcolormode==='cpk')return ELCOL[el]||'#b8b8b8';
   if(DISP.lcolormode!=='element')return chosen;
   return el==='C'?chosen:(ELCOL[el]||'#b8b8b8')}
-function drawLigandShapes(m){
+function drawLigandShapes(m, atomsOnly=false){
   if(!v5||!m)return 0;
   const at=m.selectedAtoms({});if(!at.length)return 0;
   const stickR=DISP.lstyle==='ball'?0.16:(DISP.lstyle==='lines'?0.06:0.22);
@@ -1146,7 +1288,7 @@ function drawLigandShapes(m){
   const visible=a=>DISP.showhydrogens!=='off'||(a.elem||'C')!=='H';
   at.forEach((a,i)=>{
     if(!visible(a))return;
-    (a.bonds||[]).forEach(j=>{
+    (atomsOnly?[]:(a.bonds||[])).forEach(j=>{
       if(j<=i)return;const b=at[j];if(!b||!visible(b))return;const key=i+'-'+j;
       if(seen[key])return;seen[key]=1;
       if(DISP.lcolormode==='all'){
@@ -1221,7 +1363,7 @@ function _draw5(ent,keepView){
   if(!ent){v5.zoomTo();v5.render();return}
   // the switch is labelled "Ligand + protein H": the ligand is read without its hydrogens too,
   // the same way the protein is, so one control governs everything the viewer draws
-  const m=v5.addModel(ent.pdb,'pdb',{keepH:DISP.showhydrogens!=='off'});ligModel=m;
+  const m=v5.addModel(ent.pdb,'pdb',{keepH:DISP.showhydrogens!=='off', ...(ent.external?{assignBonds:false}:{})});ligModel=m;
   if(v5.setViewChangeCallback)v5.setViewChangeCallback(()=>{if(surfOn()&&cutOn())applyClip(ligModel)});
   const its0=(diagData&&diagData.interactions)||[];
   const contactKeys=new Set();
@@ -1240,7 +1382,7 @@ function _draw5(ent,keepView){
     pocketStyled.add(g.chain+'|'+g.resi)});
   v5.setStyle({model:m},{});
   const showLig=(vm!=='pocket')&&DISP.showlig!=='off';
-  window.__ligShapes=showLig?drawLigandShapes(m):0;
+  window.__ligShapes=showLig?drawLigandShapes(m,ent.external&&!ent.explicitBonds):0;
   const its=(diagData&&diagData.interactions)||[];const seen=new Set();
   const showInter=(vm!=='pocket')&&DISP.showinter!=='off';
   (showInter?its:[]).forEach(i=>{const a=i.lpos,b=i.ppos,col=ICOL[i.type]||'#999';
@@ -1260,7 +1402,8 @@ function _draw5(ent,keepView){
       // from heavy atoms only, so the hydrogen switch cannot change it
       const ps=v5.addSurface(styp,sp,{model:0,not:{elem:'H'},within:{distance:9,sel:{model:m}}});
       surfObj=ps;
-      const done=()=>{if(view){v5.setView(view)}else{v5.zoomTo({model:m});v5.zoom(0.78)}applyClip(m);v5.render()};
+      const surfaceViewer=v5;
+      const done=()=>{if(v5!==surfaceViewer)return;if(view){v5.setView(view)}else{v5.zoomTo({model:m});v5.zoom(0.78)}applyClip(m);v5.render()};
       if(ps&&ps.then)ps.then(done);else setTimeout(done,80);
     }catch(e){console.warn('surface failed',e);dispNote('The pocket surface could not be drawn on this computer. Everything else still works.',true)}
   }
@@ -1600,8 +1743,8 @@ $('png3d').onclick=()=>{
   img.onerror=()=>{fetch(uri).then(r=>r.blob()).then(b=>dl((curComp||'pose')+'_3D.png',b))};
   img.src=uri};
 $('posepdb').onclick=()=>{const e=(poseData[curComp]||[]).find(x=>x.pose===curPose);if(e)dl(curComp+'_pose'+curPose+'.pdb',new Blob([e.pdb]))};
-$('svgdl').onclick=()=>{if(diagData)dl((curComp||'diagram')+'_2D.svg',new Blob([diagData.svg],{type:'image/svg+xml'}))};
-$('pngdl').onclick=()=>{if(!diagData)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=1800;c.height=1520;const x=c.getContext('2d');x.fillStyle=(D2.col&&D2.col.bg)||'#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);c.toBlob(b=>dl((curComp||'diagram')+'_2D.png',b))};img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(diagData.svg)};
+$('svgdl').onclick=()=>{if(diagData&&diagData.svg)dl((curComp||'diagram')+'_2D.svg',new Blob([diagData.svg],{type:'image/svg+xml'}))};
+$('pngdl').onclick=()=>{if(!diagData||!diagData.svg)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=1800;c.height=1520;const x=c.getContext('2d');x.fillStyle=(D2.col&&D2.col.bg)||'#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);c.toBlob(b=>dl((curComp||'diagram')+'_2D.png',b))};img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(diagData.svg)};
 
 // ---------- draggable residue circles (local prototype)
 // A circle can be dragged with the mouse. Its own label lines travel with it; every interaction
@@ -1610,10 +1753,11 @@ $('pngdl').onclick=()=>{if(!diagData)return;const img=new Image();img.onload=()=
 // list and every measured value are untouched: this only moves ink.
 let d2Pristine=null, d2Drag=null;
 let d2ChipHome=null;   // where each distance chip sits in the drawing as first attached
-const D2POS_KEY=()=>(jid||'')+'|'+(curComp||'')+'|'+(curPose||'');
+const D2POS_KEY=()=>viewSource==='external'&&externalSelection?
+  ['external',externalSelection.token,externalSelection.pose,externalSelection.ligand].join('|'):(jid||'')+'|'+(curComp||'')+'|'+(curPose||'');
 let d2PosStore={};
 try{d2PosStore=JSON.parse(localStorage.getItem('avwD2Pos')||'{}')||{}}catch(e){d2PosStore={}}
-function d2PosSave(){try{localStorage.setItem('avwD2Pos',JSON.stringify(d2PosStore))}catch(e){}}
+function d2PosSave(){try{localStorage.setItem('avwD2Pos',JSON.stringify(Object.fromEntries(Object.entries(d2PosStore).filter(([k])=>!k.startsWith('external|')))))}catch(e){}}
 function d2PosOffsets(){return d2PosStore[D2POS_KEY()]||{}}
 function d2PosHas(){return Object.keys(d2PosOffsets()).length>0}
 function d2PosSyncButton(){const b=$('d2posreset');if(b)b.disabled=!d2PosHas()}
@@ -1626,15 +1770,10 @@ function d2Num(e,k){return e?parseFloat(e.getAttribute(k)):NaN}
 function d2Plan(svg,circle){
   const res=circle.getAttribute('data-residue');
   const cx=d2Num(circle,'cx'),cy=d2Num(circle,'cy'),r=d2Num(circle,'r');
-  const labels=[];
-  const l1=d2By(svg,'text','data-circle-label',res)[0];
-  if(l1)labels.push(l1);
-  const ref=l1?{x:d2Num(l1,'x'),y:d2Num(l1,'y')}:{x:cx,y:cy};
-  let best2=null,bd2=1e9;
-  [...svg.querySelectorAll('text[data-circle-line="2"]')].forEach(t=>{
-    const d=Math.hypot(d2Num(t,'x')-ref.x,d2Num(t,'y')-ref.y);
-    if(d<bd2){bd2=d;best2=t}});
-  if(best2&&bd2<=Math.max(20,r))labels.push(best2);
+  // Key movable decorations by residue identity, independent of visible label format.
+  const decorations=d2By(svg,'[data-residue-owner]','data-residue-owner',res).map(e=>{
+    const isDot=e.localName==='circle', xKey=isDot?'cx':'x', yKey=isDot?'cy':'y';
+    return {e,xKey,yKey,x:d2Num(e,xKey),y:d2Num(e,yKey)}});
   const lines=[];
   d2By(svg,'line','data-line-residue',res).forEach(ln=>{
     const i=ln.getAttribute('data-line-i');
@@ -1653,12 +1792,12 @@ function d2Plan(svg,circle){
             dy:text?d2Num(text,'y')-pcy:0}}
     lines.push({ln:ln,lx:lx,ly:ly,ex:ex,ey:ey,chip:chip})});
   return {circle:circle,res:res,cx:cx,cy:cy,r:r,
-          labels:labels.map(e=>({e:e,x:d2Num(e,'x'),y:d2Num(e,'y')})),lines:lines}}
+          decorations,lines}}
 // place a plan at (cx,cy); every line keeps its ligand end and its chip rides its own line
 function d2Place(plan,cx,cy){
   plan.circle.setAttribute('cx',cx.toFixed(1));plan.circle.setAttribute('cy',cy.toFixed(1));
-  plan.labels.forEach(o=>{o.e.setAttribute('x',(o.x+cx-plan.cx).toFixed(1));
-                          o.e.setAttribute('y',(o.y+cy-plan.cy).toFixed(1))});
+  plan.decorations.forEach(o=>{o.e.setAttribute(o.xKey,(o.x+cx-plan.cx).toFixed(1));
+                              o.e.setAttribute(o.yKey,(o.y+cy-plan.cy).toFixed(1))});
   plan.lines.forEach(L=>{
     const ux=L.lx-cx,uy=L.ly-cy,d=Math.hypot(ux,uy)||1;
     const ex=cx+ux/d*plan.r, ey=cy+uy/d*plan.r;            // stay on the rim
@@ -1878,7 +2017,7 @@ J('/api/settings').then(r=>{if(!r.ok)return;const st=r.j.settings||{};
   const dg=st.diagram||{};
   D2=Object.assign({},D2DEF,{style:dg.style||'journal',preset:dg.preset||'journal',rescolor:dg.rescolor||'inter',bg:dg.bg||'light',font:dg.font||1,
     rest:dg.rest||'on',distlabels:dg.distlabels||'off',hcarbon:dg.hcarbon||'keep',wedges:dg.wedges||'show',labelfont:dg.labelfont||1,labelbold:dg.labelbold||'on',
-    labelformat:dg.labelformat||'upper',labelcolormode:dg.labelcolormode||'auto',labelcolorvalue:dg.labelcolorvalue||'#12233f',circlesize:dg.circlesize||1,linewidth:dg.linewidth||2,distfont:dg.distfont||1,distweight:dg.distweight||600,distcolormode:dg.distcolormode||'auto',distcolorvalue:dg.distcolorvalue||'#12233f'});
+    labelformat:dg.labelformat||'upper',labelchain:dg.labelchain||'on',labelcolormode:dg.labelcolormode||'auto',labelcolorvalue:dg.labelcolorvalue||'#12233f',circlesize:dg.circlesize||1,linewidth:dg.linewidth||2,distfont:dg.distfont||1,distweight:dg.distweight||600,distcolormode:dg.distcolormode||'auto',distcolorvalue:dg.distcolorvalue||'#12233f'});
   window.__radarSettings=st.radar||{};if(typeof RADAR!=='undefined'){RADAR=Object.assign({},RADARDEF,window.__radarSettings);radarSync();if(admeRows.length)renderADME(admeRows)}D2.col=Object.assign({},D2DEF.col);
   Object.keys(D2.col).forEach(k=>{if(dg['col_'+k])D2.col[k]=dg['col_'+k]});d2Sync()}).catch(()=>{});
 
