@@ -84,10 +84,72 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install pytest==8.4.2 psutil==7.2.2 pywinauto==0.6.9
-          python tools/packaged_update_check.py --native --exe "dist\AbdulwahhabVinaWorkflow\AbdulwahhabVinaWorkflow.exe" --output native-folder
-          if ($LASTEXITCODE -ne 0) { throw "Native folder build checks did not pass" }
-          python tools/packaged_update_check.py --native --exe "dist1\AbdulwahhabVinaWorkflow.exe" --output native-single
-          if ($LASTEXITCODE -ne 0) { throw "Native single file checks did not pass" }
+          if ($LASTEXITCODE -ne 0) { throw "Test dependency installation failed" }
+
+          # The native check requires a genuinely non-elevated (medium integrity) app process.
+          # A hosted runner executes steps elevated and has no interactive session, so the only
+          # way to give the check such a session is a temporary standard local account that
+          # exists for this step alone. The check itself is unchanged: same command, same
+          # assertions, same evidence output.
+          $user = 'avwnative'
+          $bytes = New-Object byte[] 32
+          [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+          $pw = [Convert]::ToBase64String($bytes) + 'aA1!'
+          $py = (Get-Command python).Source
+          $here = (Get-Location).Path
+          $work = Join-Path $env:RUNNER_TEMP 'native-standard-user'
+          $mark = Join-Path $work 'done.txt'
+          $log = Join-Path $work 'native.log'
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $here 'native-folder') | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $here 'native-single') | Out-Null
+
+          try {
+            $secure = ConvertTo-SecureString $pw -AsPlainText -Force
+            New-LocalUser -Name $user -Password $secure -PasswordNeverExpires -AccountNeverExpires -Description 'temporary native-check account' | Out-Null
+            Add-LocalGroupMember -Group 'Users' -Member $user
+
+            $runner = Join-Path $work 'run-native.ps1'
+            @"
+          Set-Location '$here'
+          & '$py' tools\packaged_update_check.py --native --exe 'dist\AbdulwahhabVinaWorkflow\AbdulwahhabVinaWorkflow.exe' --output native-folder *>&1 | Tee-Object -FilePath '$log'
+          `$a = `$LASTEXITCODE
+          if (`$a -eq 0) {
+            & '$py' tools\packaged_update_check.py --native --exe 'dist1\AbdulwahhabVinaWorkflow.exe' --output native-single *>&1 | Tee-Object -FilePath '$log' -Append
+            `$b = `$LASTEXITCODE
+          } else { `$b = -1 }
+          "`$a `$b" | Set-Content -Path '$mark'
+          "@ | Set-Content -Encoding utf8 $runner
+
+            # Only what the check writes: the two build trees, the two evidence folders and the
+            # temp work folder. Inherited read access on the rest of the workspace is left alone.
+            foreach ($p in @((Join-Path $here 'dist'), (Join-Path $here 'dist1'),
+                             (Join-Path $here 'native-folder'), (Join-Path $here 'native-single'), $work)) {
+              icacls $p /grant "${user}:(OI)(CI)M" | Out-Null
+              if ($LASTEXITCODE -ne 0) { throw "Could not grant the temporary account access to $p" }
+            }
+
+            $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$runner`""
+            $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1)
+            $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Password -RunLevel Limited
+            Register-ScheduledTask -TaskName 'AVWNative' -Action $action -Trigger $trigger -Principal $principal -User $user -Password $pw | Out-Null
+            Start-ScheduledTask -TaskName 'AVWNative'
+
+            $deadline = (Get-Date).AddMinutes(12)
+            while (-not (Test-Path $mark) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 5 }
+            if (Test-Path $log) { Get-Content $log }
+            if (-not (Test-Path $mark)) { throw 'The standard-user native check did not finish' }
+            $rc = (Get-Content $mark) -split '\s+'
+            Write-Host "standard-user native exit codes: folder=$($rc[0]) single=$($rc[1])"
+            if ($rc[0] -ne '0') { throw 'Native folder build checks did not pass' }
+            if ($rc[1] -ne '0') { throw 'Native single file checks did not pass' }
+          }
+          finally {
+            Unregister-ScheduledTask -TaskName 'AVWNative' -Confirm:$false -ErrorAction SilentlyContinue
+            if (Get-LocalUser -Name $user -ErrorAction SilentlyContinue) { Remove-LocalUser -Name $user -ErrorAction SilentlyContinue }
+            Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+          }
+
       - name: Save native Windows test evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
