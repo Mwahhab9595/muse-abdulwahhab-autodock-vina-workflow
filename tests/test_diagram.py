@@ -587,3 +587,22 @@ def test_declared_stereo_survives_the_rule():
     assert A._declared_stereo_atoms(mol, "C[C@@H](N)C(=O)O") == {1}
     # no record at all: leave the tags alone
     assert A._declared_stereo_atoms(mol, "") is None
+
+
+def test_drag_decorations_use_canonical_residue_identity_not_display_text():
+    ns = {'svg': 'http://www.w3.org/2000/svg'}
+    for style in ('journal', 'classic'):
+        for fmt, name in (('title', 'Asp'), ('upper', 'ASP'), ('one', 'D')):
+            svg, _ = _ben_diagram({'style': style, 'labelformat': fmt, 'drag': '1'})
+            root = ET.fromstring(svg)
+            ids = {e.attrib['data-residue'] for e in root.findall('svg:circle[@data-residue]', ns)}
+            for node in root.findall('.//*[@data-residue-owner]'):
+                assert node.attrib['data-residue-owner'] in ids
+            assert len(ids) >= 15
+            for res in ids:
+                labels = root.findall(f'svg:text[@data-residue-owner="{res}"]', ns)
+                assert len(labels) == (2 if style == 'journal' else 1), (style, fmt, res)
+                assert all(t.text and t.get('x') and t.get('y') for t in labels)
+            labels = root.findall('svg:text[@data-residue-owner="Asp189:A"]', ns)
+            assert [t.text for t in labels] == ([name, 'A:189'] if style == 'journal' else [name + '189:A'])
+            assert bool(root.findall('svg:circle[@data-residue-owner="Asp189:A"]', ns)) == (style == 'classic')
