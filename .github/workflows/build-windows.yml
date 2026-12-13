@@ -131,8 +131,7 @@ jobs:
 
             $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$runner`""
             $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1)
-            $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Password -RunLevel Limited
-            Register-ScheduledTask -TaskName 'AVWNative' -Action $action -Trigger $trigger -Principal $principal -User $user -Password $pw | Out-Null
+            Register-ScheduledTask -TaskName 'AVWNative' -Action $action -Trigger $trigger -User $user -Password $pw -RunLevel Limited | Out-Null
             Start-ScheduledTask -TaskName 'AVWNative'
 
             $deadline = (Get-Date).AddMinutes(12)
