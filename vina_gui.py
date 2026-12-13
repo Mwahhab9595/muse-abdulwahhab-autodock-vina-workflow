@@ -708,7 +708,8 @@ def results(jid):
 _DIAG_CACHE = {}
 _GEOM_KEYS = ("style", "preset", "bg", "font", "rest", "distlabels", "rescolor", "labelfont", "labelbold",
               "labelformat", "labelcolormode", "labelcolorvalue", "circlesize", "linewidth",
-              "distfont", "distweight", "distcolormode", "distcolorvalue") + DIAGRAM_COLOR_KEYS
+              "distfont", "distweight", "distcolormode", "distcolorvalue",
+              "hcarbon", "wedges") + DIAGRAM_COLOR_KEYS
 
 
 def diagram(jid, comp, pose, opts=None):
