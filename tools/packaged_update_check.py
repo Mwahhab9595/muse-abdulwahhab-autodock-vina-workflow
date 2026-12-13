@@ -21,7 +21,6 @@ import websocket
 HERE = Path(os.environ.get('AVW_PROBE_SOURCE', Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(HERE/'tools'))
 sys.path.insert(0, str(HERE/'tests'))
-from test_update_viewers import complex_fixture
 from windows_display_check import free_port, start_chrome, run_body, wait_download, Page, http_json, BOTH_VIEWS_JS
 
 
@@ -71,18 +70,112 @@ def download(p, selector, folder, ext):
     return folder/f
 
 
-def load_file(p, file):
-    node=p.cdp('DOM.getDocument')['root']['nodeId']
-    inp=p.cdp('DOM.querySelector',nodeId=node,selector='#extfile')['nodeId']
-    p.cdp('DOM.setFileInputFiles',files=[str(file)],nodeId=inp)
-    p.js("$('extload').click()")
-    assert p.wait_for("!$('extchoose').classList.contains('hide')",12),p.js("$('extmsg').textContent")
-
-
 def api(base, path, data=None, token=None):
     headers={'Content-Type':'application/json','X-CSRF-Token':token or '', 'Origin': base} if data is not None else {}
     req=urllib.request.Request(base+path,data=json.dumps(data).encode() if data is not None else None,headers=headers)
     with urllib.request.urlopen(req,timeout=25) as r:return json.load(r)
+
+
+
+def _integrity(pid):
+    """Windows integrity level of a process, recorded as evidence rather than assumed."""
+    if os.name != 'nt':
+        return 'n/a'
+    try:
+        import ctypes
+        import ctypes.wintypes as wt
+        adv = ctypes.windll.advapi32
+        h = adv.OpenProcess(0x1000, False, int(pid))
+        if not h:
+            return 'unknown'
+        try:
+            tok = wt.HANDLE()
+            if not adv.OpenProcessToken(h, 0x0008, ctypes.byref(tok)):
+                return 'unknown'
+            try:
+                size = wt.DWORD(0)
+                adv.GetTokenInformation(tok, 25, None, 0, ctypes.byref(size))
+                buf = ctypes.create_string_buffer(size.value)
+                if not adv.GetTokenInformation(tok, 25, buf, size, ctypes.byref(size)):
+                    return 'unknown'
+                rid = ctypes.cast(buf, ctypes.POINTER(wt.DWORD))[0]
+                return {0: 'untrusted', 4096: 'low', 8192: 'medium',
+                        12288: 'high', 16384: 'system'}.get(rid, '0x%x' % rid)
+            finally:
+                ctypes.windll.kernel32.CloseHandle(tok)
+        finally:
+            ctypes.windll.kernel32.CloseHandle(h)
+    except Exception:
+        return 'unknown'
+
+
+def _lan_ip():
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(('8.8.8.8', 80))
+        return s.getsockname()[0]
+    except OSError:
+        return ''
+    finally:
+        s.close()
+
+
+def _debugger_is_loopback_only(port):
+    """The DevTools port must answer on loopback and nowhere else."""
+    import socket
+    lan = _lan_ip()
+    if not lan or lan.startswith('127.'):
+        return False, 'no non-loopback interface to test'
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.settimeout(2)
+    try:
+        probe.connect((lan, port))
+        return False, lan
+    except OSError:
+        return True, lan
+    finally:
+        probe.close()
+
+
+class _StandardUserProcess:
+    """psutil handle to an app started through runas /trustlevel, which returns no PID."""
+    def __init__(self, proc):
+        self._p = proc
+        self.pid = proc.pid
+
+    def poll(self):
+        try:
+            return None if self._p.is_running() and self._p.status() != 'zombie' else 0
+        except Exception:
+            return 0
+
+    def terminate(self):
+        try:
+            self._p.terminate()
+        except Exception:
+            pass
+
+    def kill(self):
+        try:
+            self._p.kill()
+        except Exception:
+            pass
+
+
+def _find_app_process(exe, after):
+    """The packaged app started by runas: newest process whose executable is our target."""
+    import psutil
+    target = os.path.normcase(os.path.abspath(str(exe)))
+    for proc in psutil.process_iter(['pid', 'exe', 'create_time']):
+        try:
+            info = proc.info
+            if info.get('exe') and os.path.normcase(os.path.abspath(info['exe'])) == target:
+                if (info.get('create_time') or 0) >= after - 1:
+                    return proc
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+    return None
 
 
 def _process_snapshot():
@@ -189,7 +282,24 @@ def main():
         log=(out/'server.log').open('w')
         def start_server():
             startup=time.monotonic()+60
-            p=subprocess.Popen(cmd,cwd=HERE,env=env,stdout=log,stderr=subprocess.STDOUT)
+            if a.native and os.name=='nt':
+                # One ordinary standard-user launch of the exact packaged binary: an elevated host
+                # ignores browser flags that arrive through the local environment, and the runner
+                # runs its steps elevated. runas /trustlevel drops to a restricted token without
+                # touching any runner security setting.
+                started=time.time()
+                runas=subprocess.Popen(['runas','/trustlevel:0x20000',subprocess.list2cmdline(cmd)],env=env,
+                                       stdout=log,stderr=subprocess.STDOUT)
+                p=None
+                while time.monotonic()<startup and p is None:
+                    found=_find_app_process(a.exe,started)
+                    if found:p=_StandardUserProcess(found)
+                    else:time.sleep(.3)
+                if p is None:
+                    runas.terminate()
+                    raise RuntimeError('The packaged app did not appear as a standard-user process')
+            else:
+                p=subprocess.Popen(cmd,cwd=HERE,env=env,stdout=log,stderr=subprocess.STDOUT)
             while time.monotonic()<startup:
                 if p.poll() is not None:break
                 try:
@@ -207,6 +317,13 @@ def main():
             raise RuntimeError(f'App server did not start (PID {p.pid}, process exit {state})')
         def native_page(process):
             diag={'app_http':True,'window':False,'cdp':False,'target':False,'bridge':False}
+            # The documented environment-flag behaviour only holds for a non-elevated host, so the
+            # check requires a standard-user (medium integrity) app process and fails otherwise.
+            diag['integrity']={'check_process':_integrity(os.getpid()),
+                               'app_process':_integrity(process.pid)}
+            if diag['integrity']['app_process']!='medium':
+                raise RuntimeError('Native check needs a standard-user app process; got integrity '
+                                   +repr(diag['integrity']['app_process']))
             error=None; observations=Counter(); deadline=time.monotonic()+50
             while time.monotonic()<deadline:
                 if process.poll() is not None:
@@ -236,6 +353,11 @@ def main():
                                 # Nonmutating bridge round trip: early-return on an empty folder path.
                                 result=page.js("Promise.race([window.pywebview.api.open_folder(''),new Promise((_,reject)=>setTimeout(()=>reject(Error('native bridge timeout')),1200))])",True)
                                 if isinstance(result,dict) and result.get('ok') is False and 'error' in result:
+                                    loopback_only,iface=_debugger_is_loopback_only(debug)
+                                    diag['debugger_loopback_only']=loopback_only
+                                    diag['debugger_interface']=iface
+                                    if not loopback_only:
+                                        raise RuntimeError('DevTools port answered beyond loopback on '+iface)
                                     diag['bridge']=True;page.native_pid=pid;page.native_hwnd=hwnd
                                     diag['observations']=dict(observations)
                                     print('Native startup diagnostics: '+json.dumps(diag,sort_keys=True),flush=True)
@@ -260,9 +382,9 @@ def main():
             else:chrome,p,profile=start_chrome(a.chrome,base)
             viewport()
             print('Host:', 'native Edge WebView2 + pywebview bridge' if a.native else ('Chromium on packaged EXE server' if a.exe else 'Chromium on source server'),flush=True)
-            assert p.wait_for("typeof J==='function'&&document.querySelectorAll('nav button').length===11")
+            assert p.wait_for("typeof J==='function'&&document.querySelectorAll('nav button').length===10")
             nav=p.js("Array.from(document.querySelectorAll('nav button'),b=>b.lastChild.textContent.trim())")
-            assert nav==['Protein','Compounds','Validate & Set Box','Run','Results','ADME & Likeness','Run History','Viewer','Settings','Guide','About'],nav
+            assert nav==['Protein','Compounds','Validate & Set Box','Run','Results','ADME & Likeness','Run History','Settings','Guide','About'],nav
             p.js("document.querySelector('nav button[data-p=p5]').click()")
             assert p.js("$('savedchip').classList.contains('hide')&&$('noresult').textContent.includes('No results')")
             token=p.js('CSRF')
@@ -308,31 +430,26 @@ def main():
             assert len(d)==2 and all(abs(a-b)<.15 for a,b in zip(*d)) and d[0] != (0,0),d
             p.js("$('d2posreset').click()")
             assert p.js(labels_js)==first
-            # In externally imported fixtures, one combined file with MODEL 2 and 7, and an
-            # explicit ligand bond graph; then a single-model fallback with no CONECT.
-            ext=out/'fixture-models-2-and-7.pdb';ext.write_text(complex_fixture(multi=True).replace('MODEL        7', 'MODEL        7\nREMARK VINA RESULT: -7.25 0.0 0.0'))
-            p.js("document.querySelector('nav button[data-p=pext]').click()")
-            load_file(p,ext)
-            assert p.js("Array.from($('extmodel').options,x=>x.textContent)")==['Model 2','Model 7']
-            p.js("$('extview').click()")
-            assert p.wait_for("diagData&&diagData.svg.includes('Model 2')&&!!$('v5').querySelector('canvas')",18)
-            assert p.js("ligModel.selectedAtoms({})[0].x")==-1.853
-            p.js("$('extmodel').value='2';$('extmodel').dispatchEvent(new Event('change'));$('extview').click()")
-            assert p.wait_for("diagData&&diagData.svg.includes('Model 7')&&!!$('v5').querySelector('canvas')",18)
-            assert abs(p.js("ligModel.selectedAtoms({})[0].x")-(-1.603))<0.001
-            assert p.js("$('vt').textContent.includes('Original score in PDB (Vina): -7.25')")
-            assert p.js("ligModel.selectedAtoms({}).some(a=>a.bonds.length>0)")
+            # The 2D label switch and the PNG/SVG the app exports, on the diagram already on screen.
+            labels_2d="""(()=>{const s=d2Svg(),c=s.querySelector('circle[data-residue]');
+                return [...s.querySelectorAll('text[data-residue-owner]')]
+                 .filter(e=>e.dataset.residueOwner===c.dataset.residue).map(e=>e.textContent)})()"""
+            chain_on=p.js(labels_2d);assert chain_on,chain_on
+            p.js("$('d2adv').open=true;document.querySelector('[data-d2=labelchain]').click()")
+            assert p.wait_for("(()=>{const s=d2Svg();if(!s)return false;const c=s.querySelector('circle[data-residue]');"
+                              "const t=[...s.querySelectorAll('text[data-residue-owner]')].filter(e=>e.dataset.residueOwner===c.dataset.residue);"
+                              "return t.length&&t.map(e=>e.textContent).join('|')!==%s})()" % json.dumps('|'.join(chain_on)),15)
+            chain_off=p.js(labels_2d);assert chain_off and chain_off!=chain_on,(chain_on,chain_off)
+            p.js("document.querySelector('[data-d2=labelchain]').click()")
+            assert p.wait_for("(()=>{const s=d2Svg();if(!s)return false;const c=s.querySelector('circle[data-residue]');"
+                              "return [...s.querySelectorAll('text[data-residue-owner]')].filter(e=>e.dataset.residueOwner===c.dataset.residue)"
+                              ".map(e=>e.textContent).join('|')===%s})()" % json.dumps('|'.join(chain_on)),15)
+            svg=download(p,'#svgdl',out/'svg','.svg');png=download(p,'#pngdl',out/'png','.png')
+            assert png.stat().st_size>10000 and svg.stat().st_size>2000,(png.stat().st_size,svg.stat().st_size)
             assert p.js("(()=>{const a=$('v5').getBoundingClientRect(),b=$('d2').getBoundingClientRect();return a.right<b.left&&Math.abs(a.top-b.top)<2})()")
-            time.sleep(.9);capture(p,out/'03-external-model7.png')
-            p.js("$('d2adv').open=true;const c=document.querySelector('[data-d2=labelchain]');c.click()")
-            assert p.wait_for("!!d2Svg()&&d2Svg().querySelector('text[data-circle-line=\"2\"][data-residue-owner=\"Asp189:A\"]').textContent==='189'",15)
-            svg=download(p,'#svgdl',out/'svg','.svg');png=download(p,'#pngdl',out/'png','.png');assert png.stat().st_size>10000
-            assert '>189</text>' in svg.read_text() and '>A:189</text>' not in svg.read_text()
-            fallback=out/'fixture-no-conect.pdb';fallback.write_text(complex_fixture(conect=False))
-            load_file(p,fallback);p.js("$('extview').click()")
-            assert p.wait_for("$('extmsg').textContent.includes('2D and contact annotations unavailable')&&!!$('v5').querySelector('canvas')",18)
-            assert p.js("$('svgdl').disabled&&$('pngdl').disabled&&ligModel.selectedAtoms({}).length===9")
-            capture(p,out/'04-external-3d-only.png')
+            assert p.js("!!$('v5').querySelector('canvas')&&!!ligModel&&ligModel.selectedAtoms({}).length>0")
+            assert p.js("ligModel.selectedAtoms({}).some(a=>a.bonds.length>0)")
+            time.sleep(.9);capture(p,out/'03-2d-label-chain-and-exports.png')
             p.js("document.querySelector('nav button[data-p=p5]').click()")
             assert p.wait_for("$('savedchip').textContent.includes('2026-11-30')&&!!d2Svg()&&!!$('v5').querySelector('canvas')",18)
             p.js("document.querySelector('nav button[data-p=padme]').click();comps=[{name:'Benzamidine',smiles:'NC(=N)c1ccccc1',level:'ok'}];$('adme-go').click()")
@@ -340,7 +457,7 @@ def main():
             assert download(p,'#adme-csv',out/'adme','.csv').read_text().find('Benzamidine')>=0
             after={str(f.relative_to(runs)):hashlib.sha256(f.read_bytes()).hexdigest() for f in runs.rglob('*') if f.is_file()}
             assert before==after,'Viewing a saved/imported run wrote completed run files'
-            print('PASS: sidebar; new results unmarked; actual Vina docking, server restart and restored scores/poses; older run, incomplete run untouched; external models and alternate coords; PNG/SVG, hide chain; 3D-only fallback; ADME CSV; unchanged saved run files.')
+            print('PASS: sidebar; new results unmarked; actual Vina docking, server restart and restored scores/poses; older run, incomplete run untouched; drag; 2D label switch and PNG/SVG export; ADME CSV; unchanged saved run files.')
         except Exception:
             # Preserve the primary failure and whatever evidence is already available.
             if p:
