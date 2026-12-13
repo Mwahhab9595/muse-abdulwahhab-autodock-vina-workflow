@@ -20,7 +20,7 @@ Checks:
    9  the pocket surface completes, and is the same surface in both states
   10  the two 2D switches change only what they say, across all four combinations, judged on the
       PNG and SVG the app itself exports
-  11  a residue circle can be dragged with the mouse and Reset puts the drawing back exactly
+  11  a residue circle and its full label move as one unit, including in the saved SVG, and Reset restores both
 
 Usage on the Windows runner, after the build:
     python tools/windows_display_check.py --exe dist\\AbdulhabhabVinaWorkflow\\AbdulwahhabVinaWorkflow.exe
@@ -75,7 +75,7 @@ def run_body(here):
     pdb = open(os.path.join(here, "tools", "fixtures", "pocket_h.pdb"), encoding="utf-8").read()
     return {"pdb": "", "pdb_text": pdb, "chains": ["A"], "box_method": "manual",
             "box_center": [0.8, 17.64, 19.63], "box_size": [38, 38, 38],
-            "exhaustiveness": 1, "num_poses": 1, "seed": 42, "ph": 7.4, "allow_unvalidated": True,
+            "exhaustiveness": 1, "num_poses": 1, "seed": 42, "cpu": 1, "ph": 7.4, "allow_unvalidated": True,
             "compounds": [{"name": CAGE_NAME, "smiles": CAGE_SMILES},
                           {"name": MESO_NAME, "smiles": MESO_SMILES}]}
 
@@ -318,6 +318,7 @@ def surface_shot(page, downloads, tag, seconds=120):
         const b=document.getElementById('v5');
         let e=b;while(e&&e!==document.body){if(e.classList)e.classList.remove('hide');
           if(getComputedStyle(e).display==='none')e.style.display='block';e=e.parentElement}
+        b.scrollIntoView({block:'center',behavior:'instant'});
         if(v5&&v5.resize)v5.resize();if(v5&&v5.render)v5.render();return 1})()""")
     time.sleep(1.0)
     # the surface alone, from the same camera in both states: both atom models are hidden after the
@@ -467,6 +468,11 @@ def both_views(page, downloads, label, width, height, drag=True, shot=None):
         if not check("a residue circle takes the pointer at %s" % label,
                      g["circle"] is not None and g["onCircle"] is True, g["at"]):
             return g
+        labels_js = """(()=>{const svg=d2Svg(), c=svg.querySelector('circle[data-residue]');
+          const id=c.getAttribute('data-residue');
+          return [...svg.querySelectorAll('text[data-residue-owner]')].filter(e=>e.getAttribute('data-residue-owner')===id)
+            .map(e=>[e.textContent,+e.getAttribute('x'),+e.getAttribute('y')])})()"""
+        labels_before = page.js(labels_js)
         px, py = g["pt"]["x"], g["pt"]["y"]
         page.mouse("mousePressed", px, py)
         time.sleep(0.1)
@@ -485,6 +491,19 @@ def both_views(page, downloads, label, width, height, drag=True, shot=None):
               abs(after["cx"] - g["circle"]["cx"]) > 1 or abs(after["cy"] - g["circle"]["cy"]) > 1,
               "%s -> %s" % ((g["circle"]["cx"], g["circle"]["cy"]), (after["cx"], after["cy"])))
         check("the drag is stored at %s" % label, after["stored"] > 0, after["stored"])
+        labels_after = page.js(labels_js)
+        dx, dy = (after[k] - g["circle"][k] for k in ("cx", "cy"))
+        check("the residue name and number/chain move with the circle at %s" % label,
+              bool(labels_before) and len(labels_before) == len(labels_after)
+              and all(a[0] == b[0] and abs(b[1] - a[1] - dx) < .15 and abs(b[2] - a[2] - dy) < .15
+                      for a, b in zip(labels_before, labels_after)), (labels_before, labels_after))
+        check("the moved residue labels are in the SVG export at %s" % label,
+              page.js("""(()=>{const doc=new DOMParser().parseFromString(diagData.svg,'image/svg+xml');
+                const current=d2Svg(), c=current.querySelector('circle[data-residue]'), owner=c.getAttribute('data-residue');
+                const labels=root=>[...root.querySelectorAll('text[data-residue-owner]')]
+                   .filter(e=>e.getAttribute('data-residue-owner')===owner)
+                   .map(e=>[e.textContent,e.getAttribute('x'),e.getAttribute('y')]);
+                return labels(current).length>0 && JSON.stringify(labels(current))===JSON.stringify(labels(doc))})()"""))
         page.js("(()=>{const b=document.getElementById('d2posreset');if(b)b.click();return 1})()")
         time.sleep(0.8)
         back = page.js("""(()=>{const c=document.querySelector('#d2 svg circle[data-residue]');
@@ -492,7 +511,7 @@ def both_views(page, downloads, label, width, height, drag=True, shot=None):
                     stored:Object.keys(JSON.parse(localStorage.getItem('avwD2Pos')||'{}')).length}})()""")
         check("Reset puts the circle back at %s" % label,
               back["cx"] == g["circle"]["cx"] and back["cy"] == g["circle"]["cy"]
-              and back["stored"] == 0, back)
+              and back["stored"] == 0 and page.js(labels_js) == labels_before, back)
     if shot:
         raw = base64.b64decode(page.cdp("Page.captureScreenshot", format="png")["data"])
         open(shot, "wb").write(raw)
@@ -504,7 +523,7 @@ def both_views(page, downloads, label, width, height, drag=True, shot=None):
     if g["canvas"] and g["canvas"][2] > 50 and g["canvas"][3] > 50:
         # put the normal view back: the surface checks left the atom models hidden
         page.js("""(()=>{DISP.showprot='on';DISP.showlig='on';DISP.showinter='on';DISP.showsurf='on';
-            draw5(window.__poses[curComp][0],false);return 1})()""")
+            draw5(curEnt()||(window.__poses||{})[curComp]?.[0],false);return 1})()""")
         time.sleep(1.5)
         h1 = shot_hash(page, g["canvas"])
         cx = g["canvas"][0] + g["canvas"][2] / 2.0
@@ -629,7 +648,12 @@ def main():
                 except Exception:
                     pass
                 time.sleep(3)
-        check("fixture docking run finishes", done, "job=%s state=%s" % (jid, state))
+        if not check("fixture docking run finishes", done, "job=%s state=%s" % (jid, state)):
+            if jid: print(http_json(base + "/api/status?id=" + jid).get("log", [])[-16:])
+            return 1
+        page.js("jid="+json.dumps(jid)+";__resShown=false;goto('p5')")
+        if not check("the actual Results page loads a fixture pose", page.wait_for("!!d2Svg()&&!!curEnt()",30)):
+            return 1
 
         receptor = http_text(base + "/api/receptor?id=" + jid)
         rec_atoms = sum(1 for l in receptor.splitlines() if l.startswith(("ATOM", "HETATM")))
@@ -659,7 +683,7 @@ def main():
             for lab, w, h in (("desktop 1400x900", 1400, 900), ("laptop 1280x800", 1280, 800)):
                 both_views(page, downloads, lab, w, h, drag=True)
             page.cdp("Emulation.clearDeviceMetricsOverride")
-            return 0
+            return int(any(not result[1] for result in RESULTS))
 
         # 6 to 9: a real pose, hydrogen off then on, with contacts, labels and the surface
         if a.no_3d:
