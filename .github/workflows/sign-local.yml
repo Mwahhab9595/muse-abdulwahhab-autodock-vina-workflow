@@ -1,0 +1,90 @@
+name: Sign and publish local Windows build
+run-name: ${{ inputs.tag || 'Check signing key' }} ${{ inputs.release_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      release_id: { description: Draft ID (leave blank to test signing only), type: string }
+      tag: { description: Version tag vX.Y.Z, type: string }
+      exe_sha: { description: Tested EXE SHA256, type: string }
+      zip_sha: { description: Tested ZIP SHA256, type: string }
+      source_sha: { description: Source ZIP SHA256, type: string }
+permissions:
+  contents: write
+concurrency:
+  group: local-release-production
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/main' && !inputs.release_id
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Sign and verify a disposable test manifest without uploading
+        env:
+          AVW_UPDATE_SIGNING_KEY_B64: ${{ secrets.AVW_UPDATE_SIGNING_KEY_B64 }}
+        run: python3 tools/sign_update.py LICENSE --version 0.0.0 --out "$RUNNER_TEMP/test.json"
+  sign:
+    if: github.ref == 'refs/heads/main' && inputs.release_id != '' && github.repository == 'Mwahhab9595/muse-abdulwahhab-autodock-vina-workflow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TAG: ${{ inputs.tag }}
+      RID: ${{ inputs.release_id }}
+      EXE_SHA: ${{ inputs.exe_sha }}
+      ZIP_SHA: ${{ inputs.zip_sha }}
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      APP: AbdulwahhabVinaWorkflow
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify draft, version and uploaded files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RID" =~ ^[0-9]+$ && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          for h in "$EXE_SHA" "$ZIP_SHA" "$SOURCE_SHA"; do [[ "$h" =~ ^[a-f0-9]{64}$ ]]; done
+          api="repos/$GITHUB_REPOSITORY/releases"
+          latest=$(gh api "$api/latest" --jq .tag_name)
+          python - "$latest" "$TAG" <<'PY'
+          import sys
+          def version(tag):
+              return tuple(map(int, tag.lstrip('vV').split('.')))
+          if version(sys.argv[1]) >= version(sys.argv[2]):
+              raise SystemExit('Release must be newer than Latest')
+          PY
+          gh api "$api/$RID" > draft.json
+          jq -e '.draft and (.prerelease | not) and .tag_name == env.TAG and
+            .target_commitish == env.GITHUB_SHA and (.assets | length == 3) and
+            ([.assets[] | {key:.name,value:.digest}] | from_entries) == {
+              (env.APP+".exe"):("sha256:"+env.EXE_SHA),
+              (env.APP+"-windows.zip"):("sha256:"+env.ZIP_SHA),
+              (env.APP+"-source.zip"):("sha256:"+env.SOURCE_SHA)}' draft.json
+          asset=$(jq -r '.assets[] | select(.name == (env.APP+".exe")) | .id' draft.json)
+          gh api "$api/assets/$asset" -H 'Accept: application/octet-stream' > "$APP.exe"
+          echo "$EXE_SHA  $APP.exe" | sha256sum --check
+      - name: Sign manifest with the existing update key
+        env:
+          AVW_UPDATE_SIGNING_KEY_B64: ${{ secrets.AVW_UPDATE_SIGNING_KEY_B64 }}
+        run: python3 tools/sign_update.py "$APP.exe" --version "$TAG"
+      - name: Upload manifest, recheck assets and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          manifest="$APP-update.json"
+          api="repos/$GITHUB_REPOSITORY/releases/$RID"
+          gh release upload "$TAG" "$manifest"
+          export MANIFEST_SHA=$(sha256sum "$manifest" | cut -d' ' -f1)
+          gh api "$api" | jq -e --slurpfile old draft.json '
+            .draft and (.prerelease | not) and .tag_name == env.TAG and .target_commitish == env.GITHUB_SHA and
+            (.assets | length == 4) and
+            any(.assets[]; .name == (env.APP+"-update.json") and .digest == ("sha256:"+env.MANIFEST_SHA)) and
+            ([$old[0].assets[] | [.id,.name,.digest]] - [.assets[] | [.id,.name,.digest]] | length == 0)'
+          gh api --method PATCH "$api" -F draft=false -f make_latest=true --jq .html_url
