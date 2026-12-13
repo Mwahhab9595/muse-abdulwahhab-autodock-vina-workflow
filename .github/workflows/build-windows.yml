@@ -83,19 +83,25 @@ jobs:
       - name: Check full update on packaged Windows app (native WebView2)
         shell: pwsh
         run: |
-          python -m pip install pytest==8.4.2
+          python -m pip install pytest==8.4.2 psutil==7.2.2 pywinauto==0.6.9
           python tools/packaged_update_check.py --native --exe "dist\AbdulwahhabVinaWorkflow\AbdulwahhabVinaWorkflow.exe" --output native-folder
           if ($LASTEXITCODE -ne 0) { throw "Native folder build checks did not pass" }
           python tools/packaged_update_check.py --native --exe "dist1\AbdulwahhabVinaWorkflow.exe" --output native-single
           if ($LASTEXITCODE -ne 0) { throw "Native single file checks did not pass" }
-      - name: Save native Windows screenshot evidence
+      - name: Save native Windows test evidence
+        if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: Vina-2.5.9-Windows-test-evidence
           retention-days: 1
+          if-no-files-found: ignore
           path: |
             native-folder/*.png
+            native-folder/native-startup-diagnostics.json
+            native-folder/server.log
             native-single/*.png
+            native-single/native-startup-diagnostics.json
+            native-single/server.log
       - name: Sign update manifest (private key stays in Actions secrets)
         env: { AVW_UPDATE_SIGNING_KEY_B64: "${{ secrets.AVW_UPDATE_SIGNING_KEY_B64 }}" }
         shell: bash
