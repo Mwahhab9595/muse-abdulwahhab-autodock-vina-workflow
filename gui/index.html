@@ -350,7 +350,7 @@ html[data-theme="light"] .updrow{background:#eef6fb;border-color:#9fc4d8}
 html[data-theme="light"] .updstate b{color:#1c7a52}
 .saved-chip{font-size:12px;font-weight:600;color:var(--mut);margin-left:10px;white-space:normal}
 .runlist{display:grid;gap:9px;margin-top:12px}.runrow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:9px 13px}.runrow .note{margin:3px 0 0}
-#extchoose:not(.hide){margin-top:12px;align-items:end}#extviewhost .results-grid h2{margin-top:10px}
+
 </style></head><body>
 <header><div class="logo"><img src="/icon.png" alt="Abdulwahhab Vina Workflow icon"></div><div><h1>Abdulwahhab Vina Workflow</h1><small>Validated AutoDock Vina docking | runs entirely on your computer | <span id="verlbl"></span></small></div></header>
 <div class="app">
@@ -365,7 +365,6 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
  <div class="navlabel tools">Tools</div>
  <button data-p="padme"><span class="num">&#9877;</span>ADME &amp; Likeness</button>
  <button data-p="phist"><span class="num">&#8634;</span>Run History</button>
- <button data-p="pext"><span class="num">&#9671;</span>Viewer</button>
  <hr>
  <button data-p="ps"><span class="num">&#9881;</span>Settings</button>
  <button data-p="pg"><span class="num">?</span>Guide</button>
@@ -574,14 +573,6 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
  <div id="historylist" class="runlist"></div>
 </div></section>
 
-<section class="page hide" id="pext"><div class="card">
- <h2>Viewer <small class="saved-chip">External docked complex</small></h2>
- <p class="note">Choose one combined PDB containing the receptor and docked ligand. For multiple poses, each MODEL must contain a complete complex. Choose the docked ligand if the file contains several groups. Nothing is docked again or added to Run History.</p>
- <div class="row"><div><label for="extfile">Complex PDB file</label><input type="file" id="extfile" accept=".pdb"></div><div><button class="btn" type="button" id="extload">Read PDB</button></div></div>
- <div id="extchoose" class="row hide"><div><label for="extmodel">Model / pose</label><select id="extmodel"></select></div><div><label for="extlig">Ligand</label><select id="extlig"></select></div><div><button class="btn ghost" type="button" id="extview">View selected pose</button></div></div>
- <p id="extmsg" class="note" role="status"></p>
- <div id="extviewhost"></div>
-</div></section>
 
 <section class="page hide" id="padme"><div class="card">
  <h2>ADME &amp; drug-likeness <span class="badge b-run">estimates</span></h2>
@@ -646,7 +637,7 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
  <li>Structure did not download: check the internet, or upload the .pdb file.</li>
  <li>A compound is rejected: fix the structure (single molecule, valid atoms) and add it again.</li>
  <li>Anything unclear: open Run &gt; Technical log and send it to your instructor.</li></ul>
- <p class="note"><b>Run History</b> reopens saved results with their 2D/3D views without docking again. <b>Viewer</b> opens a combined external protein–ligand PDB separately. For multiple poses use a full complex per MODEL block. If ligand bonds cannot be read, only its 3D coordinates are shown.</p>
+ <p class="note"><b>Run History</b> reopens saved results with their 2D/3D views without docking again.</p>
  <p class="note">Your files stay on this computer. Runs are saved in <code>AbdulwahhabVinaWorkflow\runs</code> in your user folder. Internet is only used to download PDB files and to check for updates.</p>
 </div></section>
 
@@ -712,7 +703,6 @@ function d2Apply(){clearTimeout(__d2);__d2=setTimeout(()=>{
   const dg=diagramSettings();J('/api/settings',{diagram:dg}).catch(()=>{});
   refreshDiagram()},140)}
 async function refreshDiagram(){
-  if(viewSource==='external'){if(externalSelection)await showExternal(externalSelection,true);return}
   if(!jid||!curComp)return;
   if(openingPose)return;
   const tok=++__d2tok;
@@ -736,24 +726,20 @@ document.querySelectorAll('[data-d2c]').forEach(e=>{e.oninput=()=>{D2.col[e.data
 $('d2preset').onchange=e=>{const p=D2PRESETS[e.target.value];if(!p){D2.preset='custom';d2Sync();d2Apply();return}
   D2.preset=e.target.value;D2.bg=p.bg;D2.col=Object.assign({},p.col);d2Sync();d2Apply()};
 $('d2reset').onclick=()=>{D2=JSON.parse(JSON.stringify(D2DEF));d2Sync();d2Apply()};
-const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',lcolormode:'all',bg:'navy',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'off',cutdepth:1.5,viewmode:'all',showsurf:'on',cutfront:'on',wheelmode:'cut',legend:'on'};
+const DISPDEF={pstyle:'cartoon',pcolor:'element',pcolor1:'#93a3c9',lstyle:'sticks',lcarbon:'green',lcolormode:'all',bg:'white',bgcolor:'#0a0f1e',labels:'on',distlabels:'on',surftype:'vdw',surfcolor:'#9fb4ff',surfbyres:'off',surfopacity:38,pocket:0,showprot:'on',showlig:'on',showinter:'on',showhydrogens:'off',cutdepth:1.5,viewmode:'all',showsurf:'on',cutfront:'on',wheelmode:'cut',legend:'on'};
 let DISP=Object.assign({},DISPDEF);
 function applyTheme(t){document.documentElement.dataset.theme=(t==='light')?'light':'dark'}
 let curLegendTypes=[];
 let jid=null,timer=null,comps=[],chains=[],cinfo=null,pdbText=null,boxM='cocrystal',selRes=new Set(),boxRes=null,pockIdx=1,curComp=null,curPose=1,poseData=null,recText=null,diagData=null,v1=null,v3=null,v5=null,structCache=null,seqCache=null,ligCodes=null,ligCopy=null,pocketList=null,selPaint=new Set(),dragStart=null,dragMode=true,pepNote='';
 function goto(p){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('hide',x.id!==p));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
  if(p==='p5'){
-   if(viewSource!=='local'){mountPoseView('local');show()}
-   else if(jid&&!__resShown)show();
-   else if(v5&&v5.resize)v5.resize();
- }
- if(p==='pext'){
-   if(viewSource!=='external'){mountPoseView('external');if(externalSelection)showExternal(externalSelection)}
+   mountPoseView();
+   if(jid&&!__resShown)show();
    else if(v5&&v5.resize)v5.resize();
  }
  if(p==='phist')loadHistory();
  if(p==='p3')enterP3();if(p==='p4')summary();if(p==='pa')loadAbout();if(p==='ps')loadSettings()}
-let __resShown=false, viewSource="local", viewEpoch=0, activeRunId=null, selectedFromHistory=false, externalSelection=null, externalSession=null, extReadEpoch=0;
+let __resShown=false, viewEpoch=0, activeRunId=null, selectedFromHistory=false;
 // a finished run from an earlier session is still on disk: keep its id so Results can show it again
 (async()=>{try{const {j}=await J('/api/jobs');const done=(j||[]).filter(x=>x.state==='finished').sort((a,b)=>b.id.localeCompare(a.id));
  if(!jid&&done.length){jid=done[0].id;if(!$('p5').classList.contains('hide'))show()}}catch(e){}})();
@@ -1098,14 +1084,10 @@ async function poll(){
 async function showStability(r){const v=r.validation, ok=v&&v.protocol_validated;
   $('stres').innerHTML=ok?`<div class="alert a-ok">Stability check passed: known protein 3PTB, re-docking RMSD ${v.redock_top_rmsd} &Aring; (limit 2). Vina: ${esc((await J('/api/about')).j.vina)}.</div>`:'<div class="alert a-bad">Stability check FAILED. Do not use the program for real work until this is fixed. Send the technical log to your instructor.</div>'}
 function cancelD2Drag(){if(d2Drag){window.removeEventListener('mousemove',d2OnMove);window.removeEventListener('mouseup',d2OnUp);d2Drag=null}}
-function mountPoseView(source){
-  if(viewSource!==source){cancelD2Drag();viewEpoch++;__d2tok++;openingPose=false;viewSource=source;poseData=null;diagData=null;recText=null;curComp=null;curPose=1;
-    $('poseview').classList.add('hide');$('v5').replaceChildren();v5=null;ligModel=null;
-    $('poselist').replaceChildren();$('d2').replaceChildren();$('inote').textContent='';$('leg5').replaceChildren();$('vt').textContent='';}
-  $(source==='local'?'localview':'extviewhost').after($('poseview'));
+function mountPoseView(){
+  const host=$('localview');if(host&&$('poseview').previousElementSibling!==host)host.after($('poseview'));
 }
 async function show(){
-  if(viewSource!=='local')return;
   const id=jid, fromHistory=selectedFromHistory, epoch=++viewEpoch;
   __resShown=true;__d2tok++;openingPose=false;cancelD2Drag();
   $('savedchip').classList.add('hide');$('resbody').classList.add('hide');$('poseview').classList.add('hide');
@@ -1156,59 +1138,6 @@ async function loadHistory(){
   }catch(e){note.textContent=e.message}
 }
 
-function clearExternalView(){
-  externalSelection=null;__d2tok++;viewEpoch++;cancelD2Drag();
-  if(viewSource==='external'){
-    $('poseview').classList.add('hide');$('d2').replaceChildren();$('v5').replaceChildren();v5=null;ligModel=null;
-    diagData=null;curComp=null;recText=null;poseData=null;
-  }
-}
-function populateExternalLigands(){
-  const m=externalSession&&externalSession.models[+$('extmodel').value-1];
-  $('extlig').replaceChildren();if(!m)return;
-  if(m.ligands.length>1)$('extlig').add(new Option('Choose the docked ligand…',''));
-  m.ligands.forEach((l,i)=>$('extlig').add(new Option(l,i+1)));
-  $('extview').disabled=!$('extlig').value;
-}
-$('extfile').onchange=()=>{extReadEpoch++;externalSession=null;$('extchoose').classList.add('hide');$('extmsg').textContent='';clearExternalView()};
-$('extload').onclick=async()=>{
-  const f=$('extfile').files[0], note=$('extmsg');
-  if(!f||!f.name.toLowerCase().endsWith('.pdb')||f.size>12000000||!f.size){note.textContent='Choose a nonempty .pdb file of up to 12 MB.';return}
-  const epoch=++extReadEpoch;
-  clearExternalView();externalSession=null;$('extchoose').classList.add('hide');note.textContent='Reading PDB…';
-  try{
-    const {ok,j}=await J('/api/external/import',{pdb:await f.text()});if(epoch!==extReadEpoch)return;
-    if(!ok)throw Error(j.error||'Could not open this PDB.');
-    externalSession=j;$('extmodel').replaceChildren();
-    j.models.forEach((m,i)=>$('extmodel').add(new Option(m.number===null?'Pose 1 (one complex)':'Model '+m.number,i+1)));
-    populateExternalLigands();$('extchoose').classList.remove('hide');note.textContent='Choose the model and ligand, then select View selected pose.';
-  }catch(e){if(epoch===extReadEpoch)note.textContent=e.message}
-};
-$('extmodel').onchange=()=>{clearExternalView();populateExternalLigands();$('extmsg').textContent='Select View selected pose.'};
-$('extlig').onchange=()=>{clearExternalView();$('extview').disabled=!$('extlig').value;$('extmsg').textContent='Select View selected pose.'};
-$('extview').onclick=()=>{if(externalSession&&$('extlig').value){
-  externalSelection={token:externalSession.token,pose:+$('extmodel').value,ligand:+$('extlig').value};showExternal(externalSelection)}};
-async function showExternal(sel,keepView=false){
-  if(viewSource!=='external')return;
-  const epoch=++viewEpoch;
-  $('extmsg').textContent='Opening selected pose…';
-  try{
-    const {ok,j}=await J('/api/external/view',{...sel,diagram:diagramSettings()});
-    if(epoch!==viewEpoch)return;
-    if(!ok)throw Error(j.error||'Could not display this pose.');
-    $('poseview').classList.remove('hide');$('poselist').replaceChildren();
-    $('vt').textContent=(j.model===null?'Pose 1':'Model '+j.model)+' · '+j.name+(j.vina_remark===null?'':' · Original score in PDB (Vina): '+j.vina_remark+' kcal/mol');
-    curComp=j.name;curPose=sel.pose;recText=j.receptor;
-    poseData=Object.fromEntries([[curComp,[{pose:curPose,pdb:j.pdb,external:true,explicitBonds:!!j.svg}]]]);
-    diagData=j.svg?j:null;
-    if(j.svg){$('d2').innerHTML=j.svg;d2Attach()}
-    else{$('d2').innerHTML='<p style="padding:20px;color:#344056">No reliable 2D diagram is available for this PDB.</p>';d2Pristine=null;$('d2posreset').disabled=true}
-    $('svgdl').disabled=!diagData;$('pngdl').disabled=!diagData;
-    $('inote').textContent=j.notice;
-    $('extmsg').textContent=j.svg?'Viewing the original PDB coordinates. No docking was run.':j.notice;
-    curLegendTypes=[...new Set(j.interactions.map(i=>i.type))];draw5(curEnt(),keepView);$('leg5').innerHTML=legHTML(curLegendTypes);
-  }catch(e){if(epoch===viewEpoch){$('extmsg').textContent=e.message;$('poseview').classList.add('hide')}}
-}
 const ICOL={hbond:'#2a9db8',hydrophobic:'#c9a45c',pi:'#7a8ba8',ionic:'#c0392b'};
 const ILAB={hbond:'Hydrogen bond',hydrophobic:'Hydrophobic',pi:'Pi stacking',ionic:'Ionic / salt bridge'};
 let intData=null;
@@ -1246,12 +1175,12 @@ function renderTable(){
   $('tbl').innerHTML=rankRows.length?'<tr>'+cols.map(c=>`<th>${names[c]}</th>`).join('')+'</tr>'+body:'';
   document.querySelectorAll('#tbl tr[data-c]').forEach(tr=>tr.onclick=()=>openComp(tr.dataset.c,+tr.dataset.p));
 }
-async function openComp(c,p){if(viewSource!=='local'||!poseData)return;const epoch=++__d2tok;openingPose=true;cancelD2Drag();curComp=c;curPose=p;markEntry(c,p);$('vt').textContent=c;if(rankRows.length)renderTable();
+async function openComp(c,p){if(!poseData)return;const epoch=++__d2tok;openingPose=true;cancelD2Drag();curComp=c;curPose=p;markEntry(c,p);$('vt').textContent=c;if(rankRows.length)renderTable();
   const ps=poseData[c]||[];$('poselist').innerHTML=ps.map(x=>`<span class="pill ${x.pose===curPose?'on':''}" data-p="${x.pose}">Pose ${x.pose} | ${x.vina.toFixed(2)}</span>`).join('');
   document.querySelectorAll('#poselist .pill').forEach(e=>e.onclick=()=>openComp(c,+e.dataset.p));
   const query=d2Query();
   const {ok,j}=await J(`/api/diagram?id=${jid}&compound=${encodeURIComponent(c)}&pose=${p}&${query}`).catch(()=>({ok:false,j:{error:'Could not load the diagram.'}}));
-  if(epoch!==__d2tok||viewSource!=='local')return;
+  if(epoch!==__d2tok)return;
   openingPose=false;
   $('svgdl').disabled=!ok;$('pngdl').disabled=!ok;
   if(ok){diagData=j;$('d2').innerHTML=j.svg;d2Attach();const n={};j.interactions.forEach(i=>n[i.type]=(n[i.type]||0)+1);
@@ -1275,20 +1204,20 @@ function ligAtomColor(a){const chosen=CARBON_HEX[DISP.lcarbon]||CARBON_HEX.green
   if(DISP.lcolormode==='cpk')return ELCOL[el]||'#b8b8b8';
   if(DISP.lcolormode!=='element')return chosen;
   return el==='C'?chosen:(ELCOL[el]||'#b8b8b8')}
-function drawLigandShapes(m, atomsOnly=false){
+function drawLigandShapes(m){
   if(!v5||!m)return 0;
   const at=m.selectedAtoms({});if(!at.length)return 0;
   const stickR=DISP.lstyle==='ball'?0.16:(DISP.lstyle==='lines'?0.06:0.22);
   // A hydrogen is a slimmer stick than a heavy atom, and the ball at its end is as wide as the
   // stick so the bond ends in a rounded tip instead of a flat capped pipe.
   const hR=stickR*0.62, cylR=(a,b)=>Math.min((a.elem||'C')==='H'?hR:stickR,(b.elem||'C')==='H'?hR:stickR)*0.92;
-  const atomR=a=>((a.elem||'C')==='H'?hR:stickR);
+  const atomR=a=>((a.elem||'C')==='H'?hR:stickR)*0.92;
   const ballScale=DISP.lstyle==='ball'?0.28:(DISP.lstyle==='spheres'?0.3:0);
   const seen={};let n=0;
   const visible=a=>DISP.showhydrogens!=='off'||(a.elem||'C')!=='H';
   at.forEach((a,i)=>{
     if(!visible(a))return;
-    (atomsOnly?[]:(a.bonds||[])).forEach(j=>{
+    (a.bonds||[]).forEach(j=>{
       if(j<=i)return;const b=at[j];if(!b||!visible(b))return;const key=i+'-'+j;
       if(seen[key])return;seen[key]=1;
       if(DISP.lcolormode==='all'){
@@ -1363,7 +1292,7 @@ function _draw5(ent,keepView){
   if(!ent){v5.zoomTo();v5.render();return}
   // the switch is labelled "Ligand + protein H": the ligand is read without its hydrogens too,
   // the same way the protein is, so one control governs everything the viewer draws
-  const m=v5.addModel(ent.pdb,'pdb',{keepH:DISP.showhydrogens!=='off', ...(ent.external?{assignBonds:false}:{})});ligModel=m;
+  const m=v5.addModel(ent.pdb,'pdb',{keepH:DISP.showhydrogens!=='off'});ligModel=m;
   if(v5.setViewChangeCallback)v5.setViewChangeCallback(()=>{if(surfOn()&&cutOn())applyClip(ligModel)});
   const its0=(diagData&&diagData.interactions)||[];
   const contactKeys=new Set();
@@ -1382,7 +1311,7 @@ function _draw5(ent,keepView){
     pocketStyled.add(g.chain+'|'+g.resi)});
   v5.setStyle({model:m},{});
   const showLig=(vm!=='pocket')&&DISP.showlig!=='off';
-  window.__ligShapes=showLig?drawLigandShapes(m,ent.external&&!ent.explicitBonds):0;
+  window.__ligShapes=showLig?drawLigandShapes(m):0;
   const its=(diagData&&diagData.interactions)||[];const seen=new Set();
   const showInter=(vm!=='pocket')&&DISP.showinter!=='off';
   (showInter?its:[]).forEach(i=>{const a=i.lpos,b=i.ppos,col=ICOL[i.type]||'#999';
@@ -1753,11 +1682,10 @@ $('pngdl').onclick=()=>{if(!diagData||!diagData.svg)return;const img=new Image()
 // list and every measured value are untouched: this only moves ink.
 let d2Pristine=null, d2Drag=null;
 let d2ChipHome=null;   // where each distance chip sits in the drawing as first attached
-const D2POS_KEY=()=>viewSource==='external'&&externalSelection?
-  ['external',externalSelection.token,externalSelection.pose,externalSelection.ligand].join('|'):(jid||'')+'|'+(curComp||'')+'|'+(curPose||'');
+const D2POS_KEY=()=>(jid||'')+'|'+(curComp||'')+'|'+(curPose||'');
 let d2PosStore={};
 try{d2PosStore=JSON.parse(localStorage.getItem('avwD2Pos')||'{}')||{}}catch(e){d2PosStore={}}
-function d2PosSave(){try{localStorage.setItem('avwD2Pos',JSON.stringify(Object.fromEntries(Object.entries(d2PosStore).filter(([k])=>!k.startsWith('external|')))))}catch(e){}}
+function d2PosSave(){try{localStorage.setItem('avwD2Pos',JSON.stringify(d2PosStore))}catch(e){}}
 function d2PosOffsets(){return d2PosStore[D2POS_KEY()]||{}}
 function d2PosHas(){return Object.keys(d2PosOffsets()).length>0}
 function d2PosSyncButton(){const b=$('d2posreset');if(b)b.disabled=!d2PosHas()}
