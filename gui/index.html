@@ -102,7 +102,7 @@ code{background:var(--card2);padding:1px 6px;border-radius:5px}
 .hint{font-size:11.5px;color:var(--mut);margin-top:3px}
 table.res tr.sel td{background:#2b3f7a55}table.res tr{cursor:pointer}
 .err{white-space:pre-wrap}
-.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:6px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-size:12px;color:var(--mut);margin-top:6px}
 .clipbadge{position:absolute;left:10px;bottom:10px;background:rgba(10,15,30,.72);color:#dbe4ff;font-size:11.5px;padding:3px 8px;border-radius:6px;pointer-events:none;border:1px solid rgba(150,175,255,.35)}
 .legend i{width:16px;height:4px;border-radius:2px;display:inline-block;margin-right:6px;vertical-align:middle}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle}
@@ -463,7 +463,7 @@ html[data-theme="light"] .updstate b{color:#1c7a52}
  <div class="pillbar wide" id="poselist"></div>
  <div class="grid2 results-grid" style="margin-top:8px">
   <div><h2>3D interaction diagram</h2><div style="position:relative"><div id="v5" class="viewer"></div><div id="clipbadge" class="clipbadge">Cut 1.5 &Aring;</div></div><div class="legend" id="leg5"></div>
-   <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><label style="margin:0;display:flex;gap:6px;align-items:center;font-size:11.5px"><input type="checkbox" id="pnglegend" data-dchk="legend" style="width:auto" checked>with colour legend</label><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button></div> <div class="disp compact" id="dispbox">
+   <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="png3d" type="button">Save 3D image (PNG)</button><label style="margin:0;display:flex;gap:6px;align-items:center;font-size:11.5px"><input type="checkbox" id="pnglegend" data-dchk="legend" style="width:auto" checked>with colour legend</label><button class="btn ghost" id="posepdb" type="button">Save this pose (PDB)</button><label style="margin:0;display:flex;gap:6px;align-items:center;font-size:11.5px"><input type="checkbox" id="pdbligonly" style="width:auto">ligand only</label></div> <div class="disp compact" id="dispbox">
   <div class="disphead"><b>Display</b><span class="note" style="margin:0">changes the 3D view only; nothing is docked again</span><button class="btn ghost" id="dispreset" type="button" style="margin-left:auto">Reset to defaults</button></div>
   <div class="presets"><span class="plabel">Presets</span><button type="button" class="chip" data-d3p="default">Default</button><button type="button" class="chip" data-d3p="publication">Publication</button><button type="button" class="chip" data-d3p="presentation">Presentation</button><button type="button" class="chip" data-d3p="print">Print</button></div>
   <div class="group">
@@ -1240,6 +1240,24 @@ const RESCOL={ALA:'#bfe6b0',VAL:'#bfe6b0',LEU:'#bfe6b0',ILE:'#bfe6b0',MET:'#bfe6
   LYS:'#a9c4f5',ARG:'#a9c4f5',HIS:'#a9c4f5',ASP:'#f5b3b0',GLU:'#f5b3b0',SER:'#d9c2ee',THR:'#d9c2ee',ASN:'#d9c2ee',GLN:'#d9c2ee',TYR:'#d9c2ee',CYS:'#d9c2ee'};
 const CHAINCOL=['#4e79a7','#e15759','#59a14f','#b07aa1','#edc948','#76b7b2','#ff9da7','#9c755f'];
 function bgColor(){return DISP.bg==='custom'?(DISP.bgcolor||'#0a0f1e'):(BGS[DISP.bg]||'#0a0f1e')}
+// The saved strip belongs to the picture: its fill is the picture's own background moved one
+// small step away from it - a little darker on a light background, a little lighter on a dark
+// one - so it reads as a subtle band instead of a dark panel laid on top of the image.
+function parseRGB(c){
+  const s=String(c||'').trim();
+  let m=s.match(/^#([0-9a-f]{3})$/i);
+  if(m)return m[1].split('').map(h=>parseInt(h+h,16));
+  m=s.match(/^#([0-9a-f]{6})$/i);
+  if(m)return [0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16));
+  m=s.match(/^rgba?\(([^)]+)\)$/i);
+  if(m)return m[1].split(',').slice(0,3).map(v=>Math.max(0,Math.min(255,Math.round(parseFloat(v)))));
+  return [255,255,255]}
+function legendBand(){
+  const rgb=parseRGB(bgColor());
+  const lum=(0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2])/255;
+  const step=(t)=>'rgb('+rgb.map(c=>Math.round(c+(t-c)*0.14)).join(',')+')';
+  return lum>0.5?{fill:step(0),text:'#39404f',border:'rgba(15,23,42,0.12)'}
+                :{fill:step(255),text:'#dbe4ff',border:'rgba(255,255,255,0.14)'}}
 function chainMap(){const m={};const cs=[...new Set((recText||'').split('\n').filter(l=>l.startsWith('ATOM')).map(l=>l[21]||'A'))];
   cs.forEach((c,i)=>{m[c]=CHAINCOL[i%CHAINCOL.length]});return m}
 function protColorSpec(){
@@ -1640,20 +1658,21 @@ function drawLegendStrip(ctx,W,H,chips,top,refH){
   if(row.length){rows.push({row,rowW});maxW=Math.max(maxW,rowW)}
   const rowH=Math.round(fs*1.5);
   const bw=Math.min(W-Math.round(W*0.03),maxW+padX*2),bh=rows.length*rowH+padY*2;
-  const bx=Math.round(W*0.015),by=(top==null)?H-bh-Math.round(ref*0.012):top;
+  const bx=Math.round((W-bw)/2),by=(top==null)?H-bh-Math.round(ref*0.012):top;
   const rr=(px,py,pw,ph,rad)=>{ctx.beginPath();if(ctx.roundRect)ctx.roundRect(px,py,pw,ph,rad);else ctx.rect(px,py,pw,ph)};
-  ctx.globalAlpha=0.82;ctx.fillStyle='#0b1220';rr(bx,by,bw,bh,Math.round(fs*0.5));ctx.fill();
-  ctx.globalAlpha=1;ctx.strokeStyle='#ffffff26';ctx.lineWidth=1;rr(bx,by,bw,bh,Math.round(fs*0.5));ctx.stroke();
-  ctx.fillStyle='#8f9bc0';ctx.textBaseline='middle';
+  const band=legendBand();
+  ctx.globalAlpha=1;ctx.fillStyle=band.fill;rr(bx,by,bw,bh,Math.round(fs*0.5));ctx.fill();
+  ctx.strokeStyle=band.border;ctx.lineWidth=1;rr(bx,by,bw,bh,Math.round(fs*0.5));ctx.stroke();
+  ctx.fillStyle=band.text;ctx.textBaseline='middle';
   rows.forEach((r,ri)=>{
     const cy=by+padY+ri*rowH+rowH/2;
-    let x=bx+padX;
+    let x=bx+Math.round((bw-r.rowW)/2);
     r.row.forEach((i,k)=>{
       const item=chips[i];
       if(k)x+=gap;
       ctx.fillStyle=item.c;rr(x,cy-barH/2,barW,barH,Math.max(1,Math.round(barH/2)));ctx.fill();
       x+=barW+inner;
-      ctx.fillStyle='#8f9bc0';ctx.fillText(item.t,x,cy+1);
+      ctx.fillStyle=band.text;ctx.fillText(item.t,x,cy+1);
       x+=Math.ceil(ctx.measureText(item.t).width)});
   });
   ctx.restore();return bh}
@@ -1682,7 +1701,16 @@ $('png3d').onclick=()=>{
   };
   img.onerror=()=>{fetch(uri).then(r=>r.blob()).then(b=>dl((curComp||'pose')+'_3D.png',b))};
   img.src=uri};
-$('posepdb').onclick=()=>{const e=(poseData[curComp]||[]).find(x=>x.pose===curPose);if(e)dl(curComp+'_pose'+curPose+'.pdb',new Blob([e.pdb]))};
+// The saved pose is the whole complex by default: the receptor the docking used, then the ligand
+// of the pose on screen, in one file. The ligand-only file stays available from the checkbox.
+$('posepdb').onclick=()=>{
+  const e=(poseData[curComp]||[]).find(x=>x.pose===curPose);if(!e)return;
+  const lig=String(e.pdb||'').split(/\r?\n/).filter(l=>l.startsWith('HETATM')||l.startsWith('ATOM')).join('\n');
+  const only=$('pdbligonly')&&$('pdbligonly').checked;
+  if(only){dl(curComp+'_pose'+curPose+'.pdb',new Blob([lig+'\n'],{type:'chemical/x-pdb'}));return}
+  const prot=String(recText||'').split(/\r?\n/).filter(l=>l.startsWith('ATOM')||l.startsWith('HETATM')||l.startsWith('TER'));
+  const body=['REMARK '+curComp+' pose '+curPose+' saved by Abdulwahhab Vina Workflow',prot.join('\n'),'TER',lig,'END'].filter(Boolean).join('\n')+'\n';
+  dl(curComp+'_pose'+curPose+'_complex.pdb',new Blob([body],{type:'chemical/x-pdb'}))};
 $('svgdl').onclick=()=>{if(diagData&&diagData.svg)dl((curComp||'diagram')+'_2D.svg',new Blob([diagData.svg],{type:'image/svg+xml'}))};
 $('pngdl').onclick=()=>{if(!diagData||!diagData.svg)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=1800;c.height=1520;const x=c.getContext('2d');x.fillStyle=(D2.col&&D2.col.bg)||'#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);c.toBlob(b=>dl((curComp||'diagram')+'_2D.png',b))};img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(diagData.svg)};
 
