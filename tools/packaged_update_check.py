@@ -14,6 +14,8 @@ import sys
 import tempfile
 import time
 import urllib.request
+from urllib.parse import urlsplit
+from collections import Counter
 import websocket
 
 HERE = Path(os.environ.get('AVW_PROBE_SOURCE', Path(__file__).resolve().parents[1]))
@@ -28,12 +30,44 @@ def capture(p, dest):
     dest.write_bytes(base64.b64decode(result['data']))
 
 
+def _dismiss_save_dialog(pid, destination):
+    # pywebview 6.2.1 uses a real WinForms SaveFileDialog for WebView2 downloads.
+    # Match the application PID (including the one-file child), not just the title.
+    from pywinauto import Desktop
+    from pywinauto.findwindows import ElementNotFoundError
+    desktop=Desktop(backend='uia'); end=time.monotonic()+16
+    while time.monotonic()<end:
+        try:
+            dialogs=[w for w in desktop.windows(class_name='#32770') if w.process_id()==pid]
+            for window in dialogs:
+                field=window.child_window(auto_id='1001',control_type='Edit')
+                save=window.child_window(auto_id='1',control_type='Button')
+                if not field.exists(timeout=.25) or not save.exists(timeout=.25):continue
+                field.set_edit_text(str(destination)); save.invoke()
+                return
+        except (ElementNotFoundError, RuntimeError, OSError):
+            pass
+        time.sleep(.25)
+    raise RuntimeError(f'Native Save As dialog did not accept {destination.name} (app PID {pid})')
+
+
 def download(p, selector, folder, ext):
     folder.mkdir()
-    p.cdp('Page.setDownloadBehavior',behavior='allow',downloadPath=str(folder))
-    p.js(f"document.querySelector({json.dumps(selector)}).click()")
-    f=wait_download(str(folder),ext,seconds=12)
-    assert f, selector
+    if getattr(p, 'native_pid', None):
+        # CDP's download path cannot answer a host-level SaveFileDialog. Use the real OS dialog.
+        from concurrent.futures import ThreadPoolExecutor
+        target = folder/('export'+ext)
+        with ThreadPoolExecutor(max_workers=1) as bg:
+            dialog = bg.submit(_dismiss_save_dialog, p.native_pid, target)
+            p.js(f"document.querySelector({json.dumps(selector)}).click()")
+            dialog.result(timeout=22)
+        f=wait_download(str(folder),ext,seconds=15)
+        assert f and folder/f == target, selector
+    else:
+        p.cdp('Page.setDownloadBehavior',behavior='allow',downloadPath=str(folder))
+        p.js(f"document.querySelector({json.dumps(selector)}).click()")
+        f=wait_download(str(folder),ext,seconds=15)
+        assert f,selector
     return folder/f
 
 
@@ -51,11 +85,83 @@ def api(base, path, data=None, token=None):
     with urllib.request.urlopen(req,timeout=25) as r:return json.load(r)
 
 
-def stop(process):
-    if process:
+def _process_snapshot():
+    if os.name!='nt':return []
+    import psutil
+    out=[]
+    for p in psutil.process_iter(['pid','ppid','name','cmdline']):
+        try:out.append(p.info)
+        except (psutil.NoSuchProcess,psutil.AccessDenied):continue
+    return out
+
+
+def _owned_windows_processes(root, profile):
+    # The job owns only its EXE descendants and WebView subprocesses with this unique test profile.
+    rows=_process_snapshot(); ids={root}; profile=str(profile).lower().replace('/', '\\')
+    for row in rows:
+        cmd=' '.join(row.get('cmdline') or []).lower().replace('/', '\\')
+        if (row.get('name') or '').lower()=='msedgewebview2.exe' and profile in cmd:ids.add(row['pid'])
+    while True:
+        extra={row['pid'] for row in rows if row['ppid'] in ids} - ids
+        if not extra:break
+        ids.update(extra)
+    return [row for row in rows if row['pid'] in ids]
+
+
+def stop(process, profile=None, page=None):
+    if not process:return
+    if page:
+        try:page.ws.close()
+        except OSError:pass
+        h=getattr(page,'native_hwnd',None)
+        if h:
+            try:
+                import win32con,win32gui,win32process
+                if win32gui.IsWindow(h) and win32process.GetWindowThreadProcessId(h)[1]==page.native_pid:
+                    win32gui.PostMessage(h,win32con.WM_CLOSE,0,0)
+                    process.wait(timeout=5)
+            except (OSError,subprocess.TimeoutExpired):pass
+    if os.name=='nt' and profile:
+        import psutil
+        rows=_owned_windows_processes(process.pid,profile)
+        handles=[]
+        for row in sorted(rows,key=lambda x:x['pid']==process.pid):
+            try:
+                item=psutil.Process(row['pid']);item.terminate();handles.append(item)
+            except (psutil.NoSuchProcess,psutil.AccessDenied):pass
+        _,alive=psutil.wait_procs(handles,timeout=4)
+        for item in alive:
+            try:item.kill()
+            except (psutil.NoSuchProcess,psutil.AccessDenied):pass
+        psutil.wait_procs(alive,timeout=4)
+    if process.poll() is None:
         process.terminate()
         try: process.wait(timeout=8)
         except subprocess.TimeoutExpired: process.kill();process.wait(timeout=8)
+
+
+def choose_target(tabs, base):
+    """Match the expected local app on that exact port, not DevTools or another browser tab."""
+    expected=urlsplit(base).port
+    for target in tabs:
+        url=urlsplit(target.get('url',''))
+        ws=urlsplit(target.get('webSocketDebuggerUrl',''))
+        if (target.get('type')=='page' and url.scheme=='http' and url.hostname in ('localhost','127.0.0.1','::1')
+            and url.port==expected and url.path in ('','/') and ws.scheme=='ws'
+            and ws.hostname in ('localhost','127.0.0.1','::1')):return target
+    return None
+
+
+def _native_window(process, profile, expected_title):
+    import win32gui,win32process
+    ids={r['pid'] for r in _owned_windows_processes(process.pid,profile)}
+    found=[]
+    def visit(h,_):
+        pid=win32process.GetWindowThreadProcessId(h)[1]
+        if pid in ids and win32gui.IsWindowVisible(h) and win32gui.GetWindowText(h)==expected_title:
+            found.append((h,pid))
+    win32gui.EnumWindows(visit,None)
+    return found[0] if found else (None,None)
 
 
 def main():
@@ -68,42 +174,89 @@ def main():
     out=a.output.resolve();out.mkdir(parents=True)
     if a.native and (os.name != "nt" or not a.exe): raise ValueError("Native requires a Windows exe")
     p=None;chrome=None;server=None;profile=None
-    with tempfile.TemporaryDirectory(prefix='avw-update-check-') as home:
+    with tempfile.TemporaryDirectory(prefix='avw-update-check-',ignore_cleanup_errors=True) as home:
         root=Path(home)/'AbdulwahhabVinaWorkflow'; runs=root/'runs';port=free_port();base=f'http://localhost:{port}'
         env=dict(os.environ, HOME=home, USERPROFILE=home, AVW_PORT=str(port))
         if os.name!='nt':env['PYTHONUSERBASE']=str(Path.home()/'.local')
         debug=free_port()
+        native_profile=Path(home)/'isolated-webview'
         if a.native:
-            env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS']=f'--remote-debugging-port={debug} --remote-allow-origins=http://localhost:{debug}'
-            env['WEBVIEW2_USER_DATA_FOLDER']=str(Path(home)/'isolated-webview')
+            env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS']=f'--remote-debugging-port={debug}'
+            env['WEBVIEW2_USER_DATA_FOLDER']=str(native_profile)
+            env.pop('WEBVIEW2_WAIT_FOR_SCRIPT_DEBUGGER',None)
+            env.pop('WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER',None)
         cmd=([str(a.exe.resolve())] if a.exe else [sys.executable,str(HERE/'app.py')])+([] if a.native else ['--no-open'])
         log=(out/'server.log').open('w')
         def start_server():
+            startup=time.monotonic()+60
             p=subprocess.Popen(cmd,cwd=HERE,env=env,stdout=log,stderr=subprocess.STDOUT)
-            for _ in range(100):
-                try: api(base,'/api/jobs');return p
-                except OSError: time.sleep(.12)
-            stop(p);raise RuntimeError('local app did not start')
-        def native_page():
-            for _ in range(65):
+            while time.monotonic()<startup:
+                if p.poll() is not None:break
                 try:
-                    version=http_json(f'http://localhost:{debug}/json/version',2)
-                    assert 'Edg/' in version.get('User-Agent',''),version
-                    tabs=http_json(f'http://localhost:{debug}/json/list',2)
-                    t=next(t for t in tabs if t.get('url','').rstrip('/') == base)
-                    page=Page()
-                    page.ws=websocket.create_connection(t['webSocketDebuggerUrl'],timeout=20,suppress_origin=True)
-                    if page.wait_for("!!window.chrome?.webview&&!!window.pywebview?.api",8):return page
-                    page.ws.close()
-                except (OSError, StopIteration, TimeoutError, websocket.WebSocketException):
-                    pass
-                time.sleep(.5)
-            raise RuntimeError('No actual Edge WebView2 target with the native pywebview bridge')
+                    v=http_json(base+'/api/about',2)
+                    if v.get('app')=='Abdulwahhab Vina Workflow' and v.get('version')=='2.5.9':
+                        print(f'App HTTP startup OK: version {v["version"]} (PID {p.pid})',flush=True)
+                        return p
+                    if a.exe:
+                        stop(p,native_profile if a.native else None)
+                        raise RuntimeError(f'Unexpected app/version for packaged target: {v.get("app")}, {v.get("version")}')
+                    if v.get('app')=='Abdulwahhab Vina Workflow':return p
+                except (OSError,ValueError):pass
+                time.sleep(.20)
+            state=p.poll();stop(p,native_profile if a.native else None)
+            raise RuntimeError(f'App server did not start (PID {p.pid}, process exit {state})')
+        def native_page(process):
+            diag={'app_http':True,'window':False,'cdp':False,'target':False,'bridge':False}
+            error=None; observations=Counter(); deadline=time.monotonic()+50
+            while time.monotonic()<deadline:
+                if process.poll() is not None:
+                    raise RuntimeError(f'Native app process exited before the window was verified ({process.returncode})')
+                try:
+                    hwnd,pid=_native_window(process,native_profile,'Abdulwahhab Vina Workflow 2.5.9')
+                    if hwnd:diag.update(window=True, window_pid=pid)
+                    observations['window_found' if hwnd else 'window_missing']+=1
+                    version=http_json(f'http://127.0.0.1:{debug}/json/version',2)
+                    diag.update(cdp=True, cdp_browser=version.get('Browser',''))
+                    observations['cdp_available']+=1
+                    tabs=http_json(f'http://127.0.0.1:{debug}/json/list',2)
+                    t=choose_target(tabs,base)
+                    diag['observed_targets']=[(x.get('type'),urlsplit(x.get('url','')).scheme,
+                        urlsplit(x.get('url','')).hostname,urlsplit(x.get('url','')).path) for x in tabs][:8]
+                    if t:
+                        observations['app_target_found']+=1
+                        diag['target']=True
+                        page=Page()
+                        try:
+                            page.ws=websocket.create_connection(t['webSocketDebuggerUrl'],timeout=3,suppress_origin=True)
+                            flags=page.js("(()=>({platform:window.pywebview?.platform||'',chromeBridge:typeof window.chrome?.webview?.postMessage==='function',api:typeof window.pywebview?.api?.save_results==='function',loaded:document.readyState==='complete'}))()")
+                            diag['page_flags']=flags
+                            # Some WebView2 runtimes use a Chromium UA on the CDP metadata endpoint.
+                            # Require the actual injected edgechromium bridge and the EXE-owned native window.
+                            if hwnd and flags=={'platform':'edgechromium','chromeBridge':True,'api':True,'loaded':True}:
+                                # Nonmutating bridge round trip: early-return on an empty folder path.
+                                result=page.js("Promise.race([window.pywebview.api.open_folder(''),new Promise((_,reject)=>setTimeout(()=>reject(Error('native bridge timeout')),1200))])",True)
+                                if isinstance(result,dict) and result.get('ok') is False and 'error' in result:
+                                    diag['bridge']=True;page.native_pid=pid;page.native_hwnd=hwnd
+                                    diag['observations']=dict(observations)
+                                    print('Native startup diagnostics: '+json.dumps(diag,sort_keys=True),flush=True)
+                                    return page
+                        except (OSError,RuntimeError,websocket.WebSocketException) as e:
+                            error=f'{type(e).__name__}: {e}'
+                        if page.ws:page.ws.close()
+                except (OSError,RuntimeError,ValueError,websocket.WebSocketException) as e:
+                    error=f'{type(e).__name__}: {e}'
+                time.sleep(.4)
+            diag['webview_process_seen']=any((r.get('name') or '').lower()=='msedgewebview2.exe'
+                                            for r in _owned_windows_processes(process.pid,native_profile))
+            diag['last_error']=error
+            diag['observations']=dict(observations)
+            (out/'native-startup-diagnostics.json').write_text(json.dumps(diag,indent=2))
+            raise RuntimeError('Native startup/attachment unverified: '+json.dumps(diag,sort_keys=True))
         def viewport():
             p.cdp('Emulation.setDeviceMetricsOverride',width=1500,height=1100,deviceScaleFactor=1,mobile=False)
         try:
             server=start_server()
-            if a.native:p=native_page()
+            if a.native:p=native_page(server)
             else:chrome,p,profile=start_chrome(a.chrome,base)
             viewport()
             print('Host:', 'native Edge WebView2 + pywebview bridge' if a.native else ('Chromium on packaged EXE server' if a.exe else 'Chromium on source server'),flush=True)
@@ -126,9 +279,10 @@ def main():
             stale=runs/'20261210-105959'/'results';stale.mkdir(parents=True);(stale/'ranked.csv').write_text('compound,pose\nIncomplete,1\n')
             before={str(f.relative_to(runs)):hashlib.sha256(f.read_bytes()).hexdigest() for f in runs.rglob('*') if f.is_file()}
             # A real server restart, same browser reload, same fixture/result files.
-            if a.native:p.ws.close()
-            stop(server);server=start_server()
-            if a.native:p=native_page();viewport()
+            if a.native:stop(server,native_profile,p);p=None
+            else:stop(server)
+            server=start_server()
+            if a.native:p=native_page(server);viewport()
             else:p.cdp('Page.reload',ignoreCache=True)
             assert p.wait_for(f'typeof jid!=="undefined"&&jid==={json.dumps(jid)}',15)
             p.js("document.querySelector('nav button[data-p=phist]').click()")
@@ -187,9 +341,20 @@ def main():
             after={str(f.relative_to(runs)):hashlib.sha256(f.read_bytes()).hexdigest() for f in runs.rglob('*') if f.is_file()}
             assert before==after,'Viewing a saved/imported run wrote completed run files'
             print('PASS: sidebar; new results unmarked; actual Vina docking, server restart and restored scores/poses; older run, incomplete run untouched; external models and alternate coords; PNG/SVG, hide chain; 3D-only fallback; ADME CSV; unchanged saved run files.')
+        except Exception:
+            # Preserve the primary failure and whatever evidence is already available.
+            if p:
+                try:capture(p,out/'failure-last-frame.png')
+                except (OSError,RuntimeError,websocket.WebSocketException):pass
+            raise
         finally:
-            if p:p.ws.close()
-            stop(chrome);stop(server);log.close()
+            if a.native:
+                try:stop(server,native_profile,p)
+                except Exception as cleanup_error:print(f'Native cleanup warning: {cleanup_error}',file=sys.stderr,flush=True)
+            else:
+                if p:p.ws.close()
+                stop(chrome);stop(server)
+            log.close()
             if profile:shutil.rmtree(profile,ignore_errors=True)
 
 if __name__=='__main__':main()
