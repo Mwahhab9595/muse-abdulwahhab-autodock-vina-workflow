@@ -1,11 +1,13 @@
 """Offline tests for the projected 2D diagram, residue circles and colour presets."""
 import os
+import re
 import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import avw_analysis as A
+import ligand_input as LI
 
 
 def _ben_diagram(opts=None):
@@ -401,7 +403,11 @@ def test_whole_ligand_colour_and_fixed_2d_orientation_note():
     assert "C:'#909090'" in html and "O:'#ff0d0d'" in html and "N:'#3050f8'" in html
     assert "if(DISP.lcolormode==='cpk')return ELCOL[el]" in html
     assert 'data-dchk="showhydrogens"' in html and "Ligand + protein H" in html
-    assert "showhydrogens:'on'" in html
+    # hydrogen is hidden by default in the display defaults and in every 3D preset, and the
+    # switch that shows it is still there
+    assert "showhydrogens:'off'" in html
+    assert "showhydrogens:'on'" not in html
+    assert html.count("showhydrogens:'off'") == 5
     assert "const visible=a=>DISP.showhydrogens!=='off'||(a.elem||'C')!=='H'" in html
     assert "2D ligand orientation is fixed for every pose" in html
     assert "residues, interactions and distances follow the selected pose" in html
@@ -410,9 +416,9 @@ def test_whole_ligand_colour_and_fixed_2d_orientation_note():
     assert G.clean_display({"lcarbon": "magenta"})["lcolormode"] == "all"
     assert G.clean_display({"lcarbon": "cyan", "lcolormode": "element"})["lcolormode"] == "element"
     assert G.clean_display({"lcolormode": "cpk"})["lcolormode"] == "cpk"
-    assert G.DISPLAY_DEFAULTS["showhydrogens"] == "on"
+    assert G.DISPLAY_DEFAULTS["showhydrogens"] == "off"
     assert G.clean_display({"showhydrogens": "off"})["showhydrogens"] == "off"
-    assert G.clean_display({})["showhydrogens"] == "on"
+    assert G.clean_display({})["showhydrogens"] == "off"
 
 
 def test_header_and_favicon_use_app_icon():
@@ -441,7 +447,7 @@ def _prot():
             if l.startswith("ATOM")]
 
 
-def test_cage_hydrogens_are_not_invented_when_the_input_declares_no_stereo():
+def test_cage_hydrogens_are_drawn_only_where_the_input_declares_stereo():
     from rdkit import Chem
     mol = _cage_pose("NCC12CC3CC(CC(C3)C1)C2")      # 1-adamantyl amine: the cage has no stereocentre
     assert [a.GetIdx() for a in mol.GetAtoms()
@@ -454,9 +460,120 @@ def test_cage_hydrogens_are_not_invented_when_the_input_declares_no_stereo():
     svg, _ = A.diagram_svg(mol, _prot(), "cage", None, declared_smiles="NCC12CC3CC(CC(C3)C1)C2")
     ET.fromstring(svg)
     assert svg.count("class='atom-") == 3           # the amine nitrogen only: no invented H labels
-    # with no input record the old behaviour is kept rather than guessed away
+    # with no input record at all the drawing is left as it is
     svg_old, _ = A.diagram_svg(mol, _prot(), "cage", None)
-    assert svg_old.count("class='atom-") == 6       # the three added H are still drawn
+    assert svg_old.count("class='atom-") == 6
+
+
+def _block3d(smiles, seed=42, keep_stereo=False):
+    """A 3D mol block of the molecule, with or without its stereo written into the file."""
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+    m = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    AllChem.EmbedMolecule(m, randomSeed=seed)
+    m = Chem.RemoveHs(m)
+    if not keep_stereo:
+        Chem.RemoveStereochemistry(m)
+    return Chem.MolToMolBlock(m, kekulize=True)
+
+
+def test_hcarbon_keep_is_the_default_and_hide_drops_the_stereo_h_with_its_wedge():
+    from rdkit import Chem
+    # a 3D file of the cage carries tags, and RDKit draws them as an explicit H with a wedge
+    mol = Chem.MolFromMolBlock(_block3d("NCC12CC3CC(CC(C3)C1)C2"))
+    assert A._chiral_h_carbons(A._kekulized_depiction(A._depiction_2d(mol), mol.GetConformer().GetPositions())) == {4, 6, 8}
+    keep, _ = A.diagram_svg(mol, _prot(), "cage", None)
+    keep2, _ = A.diagram_svg(mol, _prot(), "cage", {"hcarbon": "keep"})
+    hide, _ = A.diagram_svg(mol, _prot(), "cage", {"hcarbon": "hide"})
+    ET.fromstring(hide)
+    assert keep == keep2                     # the default is unchanged
+    assert keep.count("class='atom-") == 6   # three invented H on the cage, plus the amine nitrogen
+    assert hide.count("class='atom-") == 3   # the amine nitrogen only
+
+
+def test_hcarbon_hide_keeps_heteroatom_h_and_heavy_atom_wedges():
+    from rdkit import Chem
+    # meso trihydroxyglutarate: every centre is acyclic, so the stereo is drawn on heavy-atom bonds
+    # and the O-H are part of the oxygen labels. Hiding the carbon H must change nothing here.
+    smi = "OC(=O)[C@@H](O)[C@H](O)[C@@H](O)C(=O)O"
+    mol = Chem.MolFromMolBlock(_block3d(smi, seed=3, keep_stereo=True))
+    keep, _ = A.diagram_svg(mol, _prot(), "meso", None, declared_smiles=smi)
+    hide, _ = A.diagram_svg(mol, _prot(), "meso", {"hcarbon": "hide"}, declared_smiles=smi)
+    assert keep == hide
+
+
+def test_hcarbon_hide_drops_a_genuine_ring_stereo_h_but_keeps_its_tag_when_not_asked():
+    from rdkit import Chem
+    # norbornan-2-amine: a real stereocentre, drawn with an explicit H because it sits in a ring
+    mol = Chem.MolFromMolBlock(_block3d("N[C@@H]1CC2CCC1C2", keep_stereo=True))
+    dep = A._kekulized_depiction(A._depiction_2d(mol), mol.GetConformer().GetPositions())
+    parents = A._chiral_h_carbons(dep)
+    assert parents, "this pose is expected to draw a chiral H"
+    keep, _ = A.diagram_svg(mol, _prot(), "norbornane", None)
+    hide, _ = A.diagram_svg(mol, _prot(), "norbornane", {"hcarbon": "hide"})
+    assert keep.count("class='atom-") > hide.count("class='atom-")
+    assert hide.count("class='atom-") == 3
+
+
+def _ligand_frame(svg):
+    """The ligand group's declared box and its transform: the frame every atom is drawn in."""
+    m = re.search(r'<g[^>]*data-ligand-box="([^"]+)"[^>]*transform="([^"]+)"', svg)
+    assert m, "the drawing must carry the ligand group"
+    return m.group(1), m.group(2)
+
+
+def test_no_toggle_moves_a_retained_atom_or_the_frame():
+    """Depiction integrity: the four combinations draw the same molecule in the same place."""
+    from rdkit import Chem
+    mol = Chem.MolFromMolBlock(_block3d("NCC12CC3CC(CC(C3)C1)C2"))
+    frames, coords = {}, {}
+    for h in ("keep", "hide"):
+        for w in ("show", "hide"):
+            svg, _ = A.diagram_svg(mol, _prot(), "cage", {"hcarbon": h, "wedges": w})
+            ET.fromstring(svg)
+            frames[(h, w)] = _ligand_frame(svg)
+            coords[(h, w)] = list(A.LAST_ATOM_PX)
+    box0, tf0 = frames[("keep", "show")]
+    for key, (box, tf) in frames.items():
+        assert box == box0, f"{key} moved the ligand box"
+        # the frame correction for a hidden H is the innermost transform, so it refines the
+        # default frame instead of replacing it
+        assert tf.startswith(tf0), f"{key} changed the frame instead of correcting it: {tf}"
+    base = coords[("keep", "show")]
+    assert len(base) == mol.GetNumAtoms()
+    for key, pts in coords.items():
+        worst = max(max(abs(a[0] - b[0]), abs(a[1] - b[1])) for a, b in zip(base, pts))
+        assert worst < 0.05, f"{key} moved an atom by {worst:.3f} drawing units"
+
+
+def test_wedges_hide_draws_the_wedge_bonds_as_ordinary_lines():
+    from rdkit import Chem
+    mol = Chem.MolFromMolBlock(_block3d("NCC12CC3CC(CC(C3)C1)C2"))
+    show, _ = A.diagram_svg(mol, _prot(), "cage", None)
+    show_pts = list(A.LAST_ATOM_PX)
+    hide, _ = A.diagram_svg(mol, _prot(), "cage", {"wedges": "hide"})
+    hide_pts = list(A.LAST_ATOM_PX)
+    ET.fromstring(hide)
+    wedges = lambda svg: len(re.findall(r"class='bond-\d+[^']*' d='[^']+' style='fill:#", svg))
+    assert wedges(show) > 0, "this pose is expected to draw wedge bonds"
+    assert wedges(hide) == 0, "no filled wedge shape may survive the toggle"
+    assert _ligand_frame(show) == _ligand_frame(hide)
+    assert all(abs(a[0] - b[0]) < 0.05 and abs(a[1] - b[1]) < 0.05 for a, b in zip(show_pts, hide_pts))
+    # the bond orders and ring shapes are untouched: the same bonds are still drawn
+    def bond_ids(svg):
+        return {int(i) for i in re.findall(r"class='bond-(\d+)", svg)}
+    assert bond_ids(show) == bond_ids(hide)
+
+
+def test_hcarbon_hide_removes_only_the_bonds_to_the_hidden_h():
+    from rdkit import Chem
+    mol = Chem.MolFromMolBlock(_block3d("NCC12CC3CC(CC(C3)C1)C2"))
+    def bond_ids(opts):
+        svg, _ = A.diagram_svg(mol, _prot(), "cage", opts)
+        return {int(i) for i in re.findall(r"class='bond-(\d+)", svg)}
+    keep, hide = bond_ids(None), bond_ids({"hcarbon": "hide"})
+    assert hide < keep, "the hidden H must take its own bond with it"
+    assert 0 < len(keep - hide) <= 3, "only the carbon-H bonds may go"
 
 
 def test_declared_stereo_survives_the_rule():
